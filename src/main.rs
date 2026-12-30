@@ -205,7 +205,7 @@ async fn start(list: Vec<String>) -> Result<()> {
     std::fs::create_dir_all(&folder).with_context(|| format!("The folder {} could not be made", folder.display()))?;
     let server = match a.what {
         Do::Help => {
-            println!("{HELP}");
+            println!("{HELP}\n\nWithout --port, an app finds EngineX on the ports {} to {}.", door::PORTS.start(), door::PORTS.end());
             return Ok(());
         }
         Do::Disconnect => {

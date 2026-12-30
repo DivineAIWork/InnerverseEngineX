@@ -40,9 +40,13 @@ case "$SYSTEM" in
 esac
 if [ ${#MISSING[@]} -gt 0 ]; then echo "This computer still needs:" >&2; printf '%s\n' "${MISSING[@]}" >&2; exit 1; fi
 
+# The program itself is always compiled again, so that nothing from another copy of the source gets into an installer.
+cargo clean --quiet -p enginex
 if [ "$TESTS" = true ]; then echo "==> Tests"; cargo test --locked; fi
 echo "==> Installer for $SYSTEM"
 bash "packaging/$SYSTEM.sh"
+# Websites look for EngineX on these ports (docs/SERVER.md), so a program with others would never be found.
+"$PACKED" --help | grep -q "ports 47810 to 47819" || { echo "The packed program listens on the wrong ports." >&2; exit 1; }
 if [ "$TESTS" = true ]; then
   echo "==> The example video, made with the packed program"
   rm -f dist/example.mp4
