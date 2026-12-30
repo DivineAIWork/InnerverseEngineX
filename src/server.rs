@@ -25,6 +25,8 @@ impl std::error::Error for Forgotten {}
 pub struct Server {
     http: reqwest::Client,
     api: String,
+    /// The website of the server.
+    site: String,
     /// Where the token is kept.
     file: PathBuf,
     token: Arc<Mutex<Option<String>>>,
@@ -33,7 +35,7 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn new(api: &str, folder: &Path, specs: Value) -> Result<Server> {
+    pub fn new(site: &str, api: &str, folder: &Path, specs: Value) -> Result<Server> {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(20))
             .read_timeout(Duration::from_secs(120))
@@ -43,7 +45,14 @@ impl Server {
         // A token only goes to the server that gave it.
         let kept: Value = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let token = (kept["server"] == api).then(|| kept["token"].as_str().map(str::to_string)).flatten();
-        Ok(Server { http, api: api.to_string(), file, token: Arc::new(Mutex::new(token)), specs: Arc::new(specs) })
+        Ok(Server { http, api: api.to_string(), site: site.to_string(), file, token: Arc::new(Mutex::new(token)), specs: Arc::new(specs) })
+    }
+
+    /// The server that this computer is connected to since an earlier time: (its website, where it is called).
+    pub fn kept(folder: &Path) -> Option<(String, String)> {
+        let v: Value = serde_json::from_slice(&std::fs::read(folder.join("connection.json")).ok()?).ok()?;
+        v["token"].as_str()?;
+        Some((v["site"].as_str()?.to_string(), v["server"].as_str()?.to_string()))
     }
 
     pub fn connected(&self) -> bool {
@@ -56,7 +65,7 @@ impl Server {
         open.write(true).create(true).truncate(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-        std::io::Write::write_all(&mut open.open(&new)?, json!({ "server": self.api, "token": token }).to_string().as_bytes())?;
+        std::io::Write::write_all(&mut open.open(&new)?, json!({ "server": self.api, "site": self.site, "token": token }).to_string().as_bytes())?;
         std::fs::rename(&new, &self.file)?;
         *self.token.lock().unwrap() = Some(token.to_string());
         Ok(())

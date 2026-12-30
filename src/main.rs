@@ -1,8 +1,8 @@
 //! EngineX turns web pages into videos on this computer.
 //!
 //!   enginex render video.json -o video.mp4     a video from pages in a folder
-//!   enginex connect https://video.example      works for a server: shows a code, and then waits for its jobs
-//!   enginex                                    the same, for the server in enginex.json beside the program
+//!   enginex                                    shows numbers for the app that should use this computer, and then waits for its jobs
+//!   enginex connect https://video.example      the same for a server that is known by its address, also from another computer
 //!   enginex scan                               shows what this computer has and how fast it is (--json for programs)
 //!   enginex disconnect                         forgets the server
 //!
@@ -33,21 +33,22 @@ use serde_json::{json, Value};
 use server::{Forgotten, Server};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
 const HELP: &str = "EngineX turns web pages into videos on your own computer.
 
+  enginex                                      shows the numbers that connect an app to this computer
   enginex render <video.json> -o <video.mp4>   makes a video from pages in a folder
-  enginex connect <address>                    makes the videos of a server that supports EngineX
-  enginex disconnect                           forgets that server
+  enginex connect <address>                    connects to a server by its address
+  enginex disconnect                           forgets the app or the server
   enginex scan                                 shows what this computer has and how fast it is
   enginex version
 
   --scenes <number>    how many scenes are drawn at the same time
-  --port <number>      where the website of the server finds this computer
+  --port <number>      where an app finds this computer
   --no-browser         does not open the page of the server";
 
 enum Do {
@@ -133,18 +134,10 @@ fn main() {
     }
 }
 
-/// The server that this copy of EngineX was made for, from enginex.json beside the program.
-fn own_server() -> Option<String> {
-    let file = machine::beside("enginex.json")?;
-    let v: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
-    v["server"].as_str().filter(|s| !s.is_empty()).map(str::to_string)
-}
-
 /// What a server says about itself in /enginex.json (docs/SERVER.md).
 struct About {
     site: String,
     api: String,
-    name: String,
     /// The page where a person types the code.
     connect: String,
 }
@@ -161,13 +154,12 @@ fn address(a: &str) -> Result<String> {
 async fn about(site: &str) -> Result<About> {
     let site = address(site)?;
     let r = reqwest::Client::new().get(format!("{site}/enginex.json")).timeout(Duration::from_secs(20)).send().await
-        .map_err(|e| e.without_url()).with_context(|| format!("{site} could not be reached. Check your internet connection and open EngineX again"))?;
+        .map_err(|e| e.without_url()).with_context(|| format!("{site} could not be reached. Check your internet connection and try it again"))?;
     // A server without the file answers at its own address.
     let v: Value = if r.status().is_success() { r.json().await.unwrap_or(Value::Null) } else { Value::Null };
     let text = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
     Ok(About {
         api: address(&text("api").unwrap_or_else(|| site.clone()))?,
-        name: text("name").unwrap_or_else(|| site.clone()),
         connect: address(&text("connect").unwrap_or_else(|| site.clone()))?,
         site,
     })
@@ -184,7 +176,7 @@ async fn start(list: Vec<String>) -> Result<()> {
         }
         Do::Disconnect => {
             let _ = std::fs::remove_file(folder.join("connection.json"));
-            println!("This computer has forgotten the server. It gets a new code the next time EngineX connects.");
+            println!("This computer is not connected any more. EngineX shows new numbers the next time you open it.");
             return Ok(());
         }
         Do::Scan(json) => {
@@ -200,46 +192,103 @@ async fn start(list: Vec<String>) -> Result<()> {
                 _ = tokio::signal::ctrl_c() => bail!("Stopped."),
             }
         }
-        Do::Connect(s) => s.or_else(own_server),
-    };
-    let Some(server) = server else {
-        bail!("{HELP}");
+        Do::Connect(s) => s,
     };
     println!("EngineX {}", env!("CARGO_PKG_VERSION"));
-    let about = about(&server).await?;
-    if door::already(&about.site).await {
+    let named = match server {
+        Some(s) => Some(about(&s).await?),
+        None => None,
+    };
+    if door::already().await {
         bail!("EngineX is open on this computer already. You can use that window.");
     }
     let worker = ready(folder.clone(), true).await?;
     // The server gets this too, so that it can choose scenes that suit this computer.
     let specs = scan::specs(&worker, a.scenes, false).await;
-    let server = Server::new(&about.api, &folder, specs)?;
     let now: door::Shared = Arc::default();
-    let Some(port) = door::open(&about.site, now.clone(), a.port).await else { bail!("The ports 47810 to 47819 are all used by other programs. Close one of them, or choose another with --port.") };
-    println!("It makes the videos of {}, and up to {} {} at the same time. Its port is {port}.", about.name, a.scenes, if a.scenes == 1 { "scene" } else { "scenes" });
+    let Some(port) = door::open(now.clone(), a.port).await else { bail!("The ports 47810 to 47819 are all used by other programs. Close one of them, or choose another with --port.") };
+    println!("Up to {} {} can be drawn at the same time. The port of EngineX is {port}.", a.scenes, if a.scenes == 1 { "scene" } else { "scenes" });
 
+    let open: Arc<Mutex<Option<Server>>> = Arc::default();
     let work = async {
         loop {
-            if !server.connected() {
-                pair(&server, &now, &about, a.browser).await;
-            }
+            let server = match &named {
+                Some(about) => {
+                    let server = Server::new(&about.site, &about.api, &folder, specs.clone())?;
+                    *now.lock().unwrap() = door::Now::of(&about.site);
+                    if !server.connected() {
+                        pair(&server, &now, about, a.browser).await;
+                    }
+                    server
+                }
+                None => match Server::kept(&folder) {
+                    Some((site, api)) => {
+                        let server = Server::new(&site, &api, &folder, specs.clone())?;
+                        *now.lock().unwrap() = door::Now::of(&site);
+                        server
+                    }
+                    None => meet(&now, &folder, &specs).await,
+                },
+            };
             now.lock().unwrap().connected = true;
+            *open.lock().unwrap() = Some(server.clone());
             println!("\nThis computer is connected. Leave this window open while your videos are made.");
             serve(&worker, &server, a.scenes).await;
             server.forget();
             now.lock().unwrap().connected = false;
-            println!("\nThis computer was disconnected on {}.", about.name);
+            println!("\nThis computer was disconnected.");
         }
     };
-    tokio::select! {
-        () = work => {}
-        _ = asked_to_close() => {}
-    }
+    let ended: Result<()> = tokio::select! {
+        r = work => r,
+        _ = asked_to_close() => Ok(()),
+    };
+    ended?;
     println!("\nEngineX is closing.");
-    if server.connected() {
+    let server = open.lock().unwrap().take();
+    if let Some(server) = server.filter(Server::connected) {
         server.bye().await;
     }
     Ok(())
+}
+
+/// Shows numbers until an app has them, and connects this computer to the server of that app.
+async fn meet(now: &door::Shared, folder: &std::path::Path, specs: &Value) -> Server {
+    loop {
+        let mut asked = door::pairing(now);
+        let Some(door::Asked { site, answer }) = asked.recv().await else { continue };
+        let started = async {
+            let about = about(&site).await?;
+            let server = Server::new(&about.site, &about.api, folder, specs.clone())?;
+            let (code, secret) = server.code().await?;
+            anyhow::Ok((server, code, secret))
+        };
+        let (server, code, secret) = match started.await {
+            Ok(x) => x,
+            Err(e) => {
+                println!("The app could not be connected: {e:#}.");
+                let _ = answer.send(Err("EngineX could not reach the server of this app. Check your internet connection and try it again.".into()));
+                continue;
+            }
+        };
+        let _ = answer.send(Ok(code.clone()));
+        // The app gives this code to its server, with the sign-in of the person. That takes a moment and no more typing.
+        let until = tokio::time::Instant::now() + Duration::from_secs(60);
+        while tokio::time::Instant::now() < until {
+            match server.wait(&code, &secret).await {
+                Ok(Some(token)) => match server.keep(&token) {
+                    Ok(()) => return server,
+                    Err(e) => {
+                        println!("The connection could not be saved: {e:#}");
+                        break;
+                    }
+                },
+                Err(e) if e.to_string().contains("(404)") => break,
+                _ => tokio::time::sleep(Duration::from_secs(1)).await,
+            }
+        }
+        println!("The app did not finish connecting. Type the new numbers to try it again.");
+    }
 }
 
 /// Everything that drawing needs. `alone`: no other EngineX uses the working folder.

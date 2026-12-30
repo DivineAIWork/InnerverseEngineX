@@ -4,6 +4,9 @@ ManifestDPIAware true
 !include LogicLib.nsh
 Name "EngineX"
 OutFile "${OUT}"
+!ifdef SIGN
+  !uninstfinalize '${SIGN} "%1"' = 0
+!endif
 Icon "${IN}\icon.ico"
 UninstallIcon "${IN}\icon.ico"
 ; For this person only, so Windows asks for no password.

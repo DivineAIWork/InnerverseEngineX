@@ -7,7 +7,7 @@ A scene is an ordinary HTML page, so anything a browser can draw can become a vi
 - **Every picture is exact.** EngineX tells the page the time of each picture, so a slow computer makes the same video as a fast one.
 - **It uses the whole computer, politely.** Scenes are drawn side by side, and your own programs go first.
 - **The sound is finished too.** Music becomes quieter while somebody speaks, and the whole video gets one even loudness.
-- **It works alone or for a server.** Use it from the command line, or connect it to any server that speaks its [open protocol](docs/SERVER.md), and that server's videos are made on your computer.
+- **It works alone or for an app.** Use it from the command line, or connect it to any app that speaks its [open protocol](docs/SERVER.md), and that app's videos are made on your computer.
 
 ## Install it
 
@@ -69,17 +69,17 @@ A page needs one object with two things in it:
 
 The same `t` must always give the same picture, so a page does not use the clock or `Math.random()`. Animation libraries fit in easily: make the animation paused, and let `seek` move it, for example with `timeline.seek(t)` in GSAP. When `seek` returns a promise, EngineX waits for it before it takes the picture. A page can also set `error` on the object to stop the video with a reason.
 
-## Work for a server
+## Connect it to an app
 
-```
-enginex connect https://video.example
-```
+Open EngineX. Its window shows six numbers. Type them in the app that should use your computer, and from then on the app's videos are made there. EngineX remembers the app, so you do this once. `enginex disconnect` forgets it.
 
-EngineX shows a code. You give the same code on the website of the server while you are signed in there, and from then on the server's videos are made on your computer. EngineX always calls the server and never the other way round, so nothing on your computer has to be opened to the internet. The key it receives can only fetch work.
+An app on another computer cannot see this window's numbers. When you know the address of its website, `enginex connect https://video.example` shows a longer code that works there from anywhere.
+
+EngineX always calls the server of the app and never the other way round, so nothing on your computer has to be opened to the internet. The key it receives can only fetch work.
 
 [docs/SERVER.md](docs/SERVER.md) is for people who want their own server to work with EngineX, and [docs/JOBS.md](docs/JOBS.md) describes the work itself.
 
-A server runs its pages in the browser on your computer, just as a website does. Connect only to a server that you trust.
+An app runs its pages in the browser on your computer, just as a website does. Type the numbers only in an app that you trust.
 
 ## Build it
 
@@ -100,7 +100,7 @@ Each installer is made on its own kind of computer, with one command. The finish
 | Mac | `./build.sh` | one `.pkg` for Apple and Intel chips |
 | Linux | `./build.sh` | `.deb`, `.rpm` and `.tar.gz` for the chip of that computer |
 
-The command first says what is missing on the computer. It then runs the tests, makes the installer, and makes the example video with the packed program. With `--server https://video.example`, the installed EngineX connects to that server when it is opened.
+The command first says what is missing on the computer. It then runs the tests, makes the installer, and makes the example video with the packed program.
 
 | Setting | What it is |
 |---|---|

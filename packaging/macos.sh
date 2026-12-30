@@ -15,7 +15,6 @@ mkdir -p "$APP/MacOS" "$APP/Resources" "$WORK/scripts"
 lipo -create -output "$APP/MacOS/enginex" "$TARGETS/aarch64-apple-darwin/release/enginex" "$TARGETS/x86_64-apple-darwin/release/enginex"
 papers "$APP/Resources/licences"
 no_ffmpeg "$WORK/root"
-server_file "$APP/Resources"
 
 SET="$WORK/icon.iconset"; mkdir -p "$SET"
 for n in 16 32 128 256 512; do

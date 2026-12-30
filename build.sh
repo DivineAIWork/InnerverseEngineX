@@ -2,7 +2,6 @@
 # Makes the installer of EngineX for the computer it runs on. Nothing is uploaded: the files are put into dist/.
 #
 #   ./build.sh                                on a Mac or on Linux (on Windows: build.cmd, or this file in Git Bash)
-#   ./build.sh --server https://video.example the installed EngineX connects to this server when it is opened
 #   ./build.sh --skip-tests                   leaves out the tests and the example video
 #
 #   Windows   EngineX-<version>-windows.exe
@@ -15,9 +14,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 TESTS=true
 while [ $# -gt 0 ]; do
   case "$1" in
-    --server) [ $# -ge 2 ] || { echo "--server needs an address" >&2; exit 1; }; export SERVER="$2"; shift 2 ;;
     --skip-tests) TESTS=false; shift ;;
-    -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1. Try ./build.sh --help" >&2; exit 1 ;;
   esac
 done

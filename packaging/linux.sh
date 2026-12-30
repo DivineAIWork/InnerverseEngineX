@@ -11,7 +11,6 @@ mkdir -p "$OPT" "$FILES/usr/bin" "$FILES/usr/share/applications" "$FILES/usr/sha
 install -m 755 "${CARGO_TARGET_DIR:-$ROOT/target}/release/enginex" "$OPT/enginex"
 papers "$OPT/licences"
 no_ffmpeg "$FILES"
-server_file "$OPT"
 ln -s /opt/enginex/enginex "$FILES/usr/bin/enginex"
 install -m 644 "$PACKAGING/icon.png" "$FILES/usr/share/icons/hicolor/512x512/apps/enginex.png"
 cat > "$FILES/usr/share/applications/enginex.desktop" <<'TEXT'

@@ -8,31 +8,31 @@ Any server can give work to EngineX. EngineX always calls the server. Everything
 
 ```json
 {
-  "name": "Video Example",
   "api": "https://api.video.example",
   "connect": "https://video.example/enginex"
 }
 ```
 
-`name` is shown to the person, `api` is where the calls below go, and `connect` is the page where the person gives the code.
+`api` is where the calls below go, and `connect` is the page where the person gives the code of `enginex connect`.
 
 ## Pairing
 
-1. EngineX calls `POST /api/enginex/device/start` with `{ "name": "Study", "os": "Windows", "version": "1.0.0", "specs": { } }`. The server answers `{ "code": "ABCD2345", "secret": "..." }`. The code is for people, so leave out letters that look alike. The secret is long and random.
-2. EngineX shows the code and calls `POST /api/enginex/device/wait` with `{ "code", "secret" }` every two seconds. The answer is `{ "waiting": true }` until a signed-in person has given the code on the website, and then `{ "token": "..." }`, once. A code that is too old gets the status 404, and EngineX asks for a new one.
-3. All other calls carry `Authorization: Bearer <token>`. The status 401 tells EngineX that it was disconnected.
+EngineX has no server of its own. When it is opened, its window shows six numbers, and the person types them on your website.
+
+1. Your website finds EngineX with `GET http://127.0.0.1:<port>/hello` on the ports 47810 to 47819. The answer is `{ "app": "enginex", "version": "1.1.0", "connected": false, "pairing": true }`.
+2. It sends the numbers with `POST http://127.0.0.1:<port>/pair` and `{ "code": "482913" }`, as `application/json`. Wrong numbers are answered with the status 400 and an `error` for the person.
+3. EngineX reads `/enginex.json` of the website that asked, which the browser names in `Origin`. It calls `POST /api/enginex/device/start` on your server with `{ "name": "Study", "os": "Windows", "version": "1.1.0", "specs": { } }`, and your server answers `{ "code": "ABCD2345", "secret": "..." }`. The secret is long and random.
+4. Your website gets `{ "code": "ABCD2345", "name": "Study" }` as the answer of `/pair`. It gives this code to your server together with the sign-in of the person, in whatever way your website does that.
+5. EngineX calls `POST /api/enginex/device/wait` with `{ "code", "secret" }` until your server answers `{ "token": "..." }`, once. Before that the answer is `{ "waiting": true }`, and a code that is too old gets the status 404.
+6. All other calls carry `Authorization: Bearer <token>`. The status 401 tells EngineX that it was disconnected, and it shows new numbers.
+
+After that, EngineX answers `/hello` only for your website, and `name` is in the answer too. Your website needs `https`, except on `localhost`. Browsers may ask the person whether it can reach programs on the computer.
+
+### From another computer
+
+`enginex connect https://video.example` calls `start` at once and shows the code of your server, for a person who signs in somewhere else. Leave out letters that look alike in this code. Your website should have a place to type it.
 
 Limit how many wrong codes a person may try, let a code live for minutes only, and make a token that can do nothing but fetch work.
-
-### Finding EngineX on the same computer
-
-The website can look for EngineX with `GET http://127.0.0.1:<port>/hello` on the ports 47810 to 47819. EngineX answers only the website it was opened for:
-
-```json
-{ "app": "enginex", "version": "1.0.0", "name": "Study", "connected": false, "code": "ABCD2345" }
-```
-
-The website should show this code and ask the person to compare it with the one in the window of EngineX before it connects them.
 
 ## What the computer can do
 

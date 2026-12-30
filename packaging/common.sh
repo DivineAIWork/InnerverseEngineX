@@ -1,6 +1,5 @@
 # Shared by windows.sh, macos.sh and linux.sh. Not run by itself.
 #
-#   SERVER=https://video.example   the installed EngineX connects to this server when it is opened
 #
 # No installer has a copy of ffmpeg in it (docs/FFMPEG.md says why). Please keep it so.
 set -euo pipefail
@@ -16,12 +15,6 @@ papers() {
   cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$1/"
   cp "$ROOT/docs/FFMPEG.md" "$1/FFMPEG.txt"
   (cd "$ROOT" && "${PYTHON:-python3}" packaging/licences.py > "$1/LIBRARIES.txt")
-}
-
-server_file() {
-  [ -z "${SERVER:-}" ] && return 0
-  case "$SERVER" in https://*[!A-Za-z0-9.:/-]*) echo "SERVER is not an address" >&2; exit 1 ;; https://?*) ;; *) echo "SERVER has to start with https://" >&2; exit 1 ;; esac
-  printf '{ "server": "%s" }\n' "$SERVER" > "$1/enginex.json"
 }
 
 # The last look before a package is made: a copy of ffmpeg must not get in by mistake.
