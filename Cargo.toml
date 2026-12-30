@@ -1,12 +1,13 @@
 [package]
 name = "enginex"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 rust-version = "1.90"
-description = "Turns web pages into videos on your own computer"
+description = "Processes videos from web pages on your own computer"
 license = "Apache-2.0"
 readme = "README.md"
 publish = false
+default-run = "enginex"
 
 [dependencies]
 anyhow = "1"
@@ -28,7 +29,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Wdk_Graphics_Direct3D", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Performance", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 lto = "thin"

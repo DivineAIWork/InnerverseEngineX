@@ -58,7 +58,9 @@ impl<'a> Far<'a> {
     }
 
     fn more(&mut self, bytes: u64) {
-        let Some(line) = self.line(bytes) else { return };
+        let line = self.line(bytes);
+        crate::view::downloading(self.name, self.size.map(|size| (self.here * 100 / size).min(100)));
+        let Some(line) = line else { return };
         if self.window {
             print!("\r{line}");
             let _ = std::io::stdout().flush();

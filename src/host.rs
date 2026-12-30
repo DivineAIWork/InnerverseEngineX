@@ -80,7 +80,10 @@ impl Host {
 
     pub async fn progress(&self, part: f64, words: &str) {
         match self {
-            Host::Server(s, id) => s.progress(*id, part, words).await,
+            Host::Server(s, id) => {
+                crate::view::part(*id, part);
+                s.progress(*id, part, words).await;
+            }
             Host::Folder { told: None, .. } => {}
             Host::Folder { told: Some(told), .. } => {
                 let line = format!("  {:>3} % {words}", (part * 100.0).round());

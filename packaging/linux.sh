@@ -17,11 +17,12 @@ cat > "$FILES/usr/share/applications/enginex.desktop" <<'TEXT'
 [Desktop Entry]
 Type=Application
 Name=EngineX
-Comment=Makes videos on this computer
-Exec=/opt/enginex/enginex
+Comment=Processes videos on this computer
+Exec=/opt/enginex/enginex window
 Icon=enginex
-Terminal=true
+Terminal=false
 Categories=AudioVideo;Video;
+MimeType=x-scheme-handler/enginex;
 TEXT
 # Newer Ubuntu lets a browser build its own safe room only when it is named in a profile, as Chrome's own package does.
 cat > "$OPT/apparmor" <<'TEXT'
@@ -51,7 +52,7 @@ Maintainer: The EngineX authors <noreply@github.com>
 Section: video
 Priority: optional
 Depends: libc6, libnss3, libnspr4, libdbus-1-3, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libatspi2.0-0t64 | libatspi2.0-0, libgbm1, libasound2t64 | libasound2, libx11-6, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxrandr2, libxkbcommon0, libxcb1, libexpat1, fonts-liberation | fonts-dejavu-core
-Description: Makes videos from web pages on this computer
+Description: Processes videos from web pages on this computer
 TEXT
 printf '#!/bin/sh\n%s\n' "$AFTER" > "$FILES/DEBIAN/postinst"
 printf '#!/bin/sh\n[ "$1" = remove ] || exit 0\n%s\n' "$BEFORE_REMOVE" > "$FILES/DEBIAN/prerm"
@@ -65,14 +66,14 @@ if command -v rpmbuild >/dev/null; then
 Name: enginex
 Version: $VERSION
 Release: 1
-Summary: Makes videos from web pages on this computer
+Summary: Processes videos from web pages on this computer
 License: Apache-2.0
 AutoReqProv: no
 Requires: glibc, nss, nspr, dbus-libs, atk, at-spi2-atk, at-spi2-core, mesa-libgbm, alsa-lib, libX11, libXcomposite, libXdamage, libXext, libXfixes, libXrandr, libxkbcommon, libxcb, expat
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 %description
-Makes videos from web pages on this computer.
+Processes videos from web pages on this computer.
 %install
 cp -a "$FILES/." "%{buildroot}/"
 %files

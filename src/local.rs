@@ -7,8 +7,6 @@ use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -61,7 +59,7 @@ fn with_base(html: &str, page: &str) -> String {
     }
 }
 
-pub async fn render(worker: &Worker, file: &Path, out: &Path, at_once: usize) -> Result<()> {
+pub async fn render(worker: &Worker, file: &Path, out: &Path) -> Result<()> {
     let text = std::fs::read_to_string(file).with_context(|| format!("{} cannot be read", file.display()))?;
     let v: Video = serde_json::from_str(&text).with_context(|| format!("{} is not as it should be", file.display()))?;
     if v.scenes.is_empty() {
@@ -73,7 +71,6 @@ pub async fn render(worker: &Worker, file: &Path, out: &Path, at_once: usize) ->
     let began = std::time::Instant::now();
     let root = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")).canonicalize()?;
     let run = Uuid::new_v4();
-    let places = Arc::new(Semaphore::new(at_once));
     let mut keys = vec![];
     let mut seconds = 0.0;
     let mut scenes = tokio::task::JoinSet::new();
@@ -89,10 +86,8 @@ pub async fn render(worker: &Worker, file: &Path, out: &Path, at_once: usize) ->
         keys.push(key.clone());
         let job = json!({ "kind": "scene", "name": s.page, "page": { "html": html, "api": v.api }, "width": v.width, "height": v.height, "fps": v.fps,
             "frames": frames as u64, "crf": v.crf, "preset": v.preset, "key": key });
-        let (w, host, places, name) = (worker.clone(), Host::folder(root.clone()), places.clone(), s.page.clone());
+        let (w, host, name) = (worker.clone(), Host::folder(root.clone()), s.page.clone());
         scenes.spawn(async move {
-            let _place = places.acquire_owned().await?;
-            println!("  {name}: started");
             let r = w.run(Uuid::new_v4(), &job, &Host::quiet(host)).await.with_context(|| name.clone())?;
             println!("  {name}: done, {} pictures in {} seconds", r["frames"], r["renderSeconds"]);
             anyhow::Ok(())
@@ -111,7 +106,7 @@ pub async fn render(worker: &Worker, file: &Path, out: &Path, at_once: usize) ->
     // They belong to this one run only.
     files.iter().for_each(|f| drop(std::fs::remove_file(f)));
     let r = made?;
-    println!("\n{}: {:.1} seconds of video, made in {:.0} seconds", out.display(), r["seconds"].as_f64().unwrap_or(0.0), began.elapsed().as_secs_f64());
+    println!("\n{}: {:.1} seconds of video, processed in {:.0} seconds", out.display(), r["seconds"].as_f64().unwrap_or(0.0), began.elapsed().as_secs_f64());
     Ok(())
 }
 

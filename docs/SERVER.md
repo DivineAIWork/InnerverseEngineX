@@ -28,6 +28,10 @@ EngineX has no server of its own. When it is opened, its window shows six number
 
 After that, EngineX answers `/hello` only for your website, and `name` is in the answer too. Your website needs `https`, except on `localhost`. Browsers may ask the person whether it can reach programs on the computer.
 
+### Opening EngineX
+
+The link `enginex://open` on your website opens EngineX, for example when the person closed it by mistake. The browser asks the person first. EngineX then connects by itself, because it remembers your website. A person who already has it open sees its window again. Nothing else in the link is read, and there is no answer: look at your own server to see when the computer is back.
+
 ### From another computer
 
 `enginex connect https://video.example` calls `start` at once and shows the code of your server, for a person who signs in somewhere else. Leave out letters that look alike in this code. Your website should have a place to type it.
@@ -54,11 +58,11 @@ Limit how many wrong codes a person may try, let a code live for minutes only, a
 }
 ```
 
-`scenes` is how many scenes it draws at once. `graphicsHardware` is false when the processor has to draw 3D by itself, and `h264` says whether a page can play such a video. `speed` was measured with pictures of 1920 x 1080 and says how many of them are finished in a second: `flat` for cards and words, `webgl` for a lit 3D shape, and `encode` for H.264. One browser drew at a time, and a scene uses three of them.
+`scenes` is the most scenes it draws at once. `graphicsHardware` is false when the processor has to draw 3D by itself, and `h264` says whether a page can play such a video. `speed` was measured with pictures of 1920 x 1080 and says how many of them are finished in a second: `flat` for cards and words, `webgl` for a lit 3D shape, and `encode` for H.264. One browser drew at a time, and a scene uses up to three of them.
 
 ## Work
 
-`POST /api/enginex/device/next` with `{ "about": { "name", "os", "version", "specs" }, "free": 2, "running": ["<id>"] }`. `free` is how many jobs can begin now. The server answers when it has something to say, and after about 20 seconds in any case:
+`POST /api/enginex/device/next` with `{ "about": { "name", "os", "version", "specs" }, "free": 2, "running": ["<id>"] }`. `free` is how many jobs can begin now. EngineX asks for one at a time and looks at its processor, memory and graphics card before each one, so the jobs of several videos can be drawn side by side. Give it the next job of whichever video should go on. The server answers when it has something to say, and after about 20 seconds in any case:
 
 ```json
 { "jobs": [{ "id": "<uuid>", "kind": "scene" }], "stop": ["<id>"], "token": null }

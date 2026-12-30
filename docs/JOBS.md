@@ -51,7 +51,7 @@ The result has `frames`, a list of `{ "t": 1, "jpeg": "<base64>", "issues": [...
 
 | Field | What it is |
 |---|---|
-| `scenes` | a list of `{ "key": "...", "url": "..." }`; the file is loaded only when EngineX did not make the scene itself |
+| `scenes` | a list of `{ "key": "...", "url": "..." }`; the file is loaded only when EngineX did not process the scene itself |
 | `seconds` | the length of the video |
 | `sound` | the sound, as in [VIDEO-FILE.md](VIDEO-FILE.md#sound), with links |
 | `cover` | a link to a JPEG or PNG |

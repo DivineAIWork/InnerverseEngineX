@@ -4,6 +4,7 @@
 //! seconds, and the result is kept for a month. Nothing in it says who the person is or what is on the computer.
 
 use crate::render::edge::Edge;
+use crate::room::With;
 use crate::work::Worker;
 use crate::{machine, render};
 use anyhow::Result;
@@ -24,15 +25,16 @@ fn parts(folder: &Path, scenes: usize) -> Value {
 }
 
 /// `docs/SERVER.md` lists the fields. Measured again after a month, with a new EngineX, or in a computer with other parts.
-pub async fn specs(worker: &Worker, scenes: usize, again: bool) -> Value {
+pub async fn specs(worker: &Worker, again: bool) -> Value {
     let file = worker.folder.join("scan.json");
-    let mut specs = parts(&worker.folder, scenes);
+    let mut specs = parts(&worker.folder, worker.room.most());
     let same = |old: &Value| old["version"] == env!("CARGO_PKG_VERSION") && ["processor", "threads", "memoryMb"].iter().all(|k| old["specs"][*k] == specs[*k]);
     let fresh = std::fs::metadata(&file).and_then(|m| m.modified()).is_ok_and(|t| SystemTime::now().duration_since(t).is_ok_and(|d| d < KEPT));
     let kept = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(|o| !again && fresh && same(o));
     let measured = match kept {
         Some(mut old) => old["specs"].take(),
         None => {
+            crate::view::starting("It is looking at how fast this computer is. This takes a few seconds.");
             println!("Looking at how fast this computer is. This takes a few seconds.");
             measure(worker).await
         }
@@ -50,11 +52,13 @@ pub async fn specs(worker: &Worker, scenes: usize, again: bool) -> Value {
 }
 
 async fn measure(worker: &Worker) -> Value {
-    let drawn = tokio::time::timeout(Duration::from_secs(60), draw(&worker.browser)).await;
-    let mut out = match drawn {
-        Ok(Ok(v)) => v,
-        _ => json!({ "speed": {} }),
-    };
+    let mut out = json!({ "speed": {} });
+    for with in With::ALL {
+        if let Ok(Ok(v)) = tokio::time::timeout(Duration::from_secs(45), draw(&worker.browser, with)).await {
+            out = v;
+            break;
+        }
+    }
     if let Ok(e) = worker.ffmpeg.speed(SIZE).await {
         out["speed"]["encode"] = json!(rounded(e));
     }
@@ -65,8 +69,8 @@ fn rounded(n: f64) -> f64 {
     (n * 10.0).round() / 10.0
 }
 
-async fn draw(browser: &str) -> Result<Value> {
-    let edge = Edge::launch(Some(browser), &[]).await?;
+async fn draw(browser: &str, with: With) -> Result<Value> {
+    let edge = Edge::launch(Some(browser), with).await?;
     let out = async {
         let tab = edge.open_tab(SIZE.0, SIZE.1).await?;
         let page = percent_encoding::utf8_percent_encode(include_str!("scan.html"), percent_encoding::NON_ALPHANUMERIC);
@@ -114,7 +118,7 @@ pub fn told(s: &Value) -> String {
     let text = |k: &str| s[k].as_str().filter(|t| !t.is_empty()).unwrap_or("unknown").to_string();
     let gb = |k: &str| s[k].as_u64().map_or("unknown".into(), |m| format!("{:.0} GB", m as f64 / 1024.0));
     let speed = |k: &str| s["speed"][k].as_f64().map_or("could not be measured".into(), |n| format!("{n} pictures a second"));
-    format!("Processor     {} ({} threads)\nMemory        {}\nFree space    {}\nGraphics      {}{}\nAt once       {} scenes\n\nMeasured with pictures of 1920 x 1080, one browser at a time:\nFlat scenes   {}\n3D scenes     {}\nEncoding      {}",
+    format!("Processor     {} ({} threads)\nMemory        {}\nFree space    {}\nGraphics      {}{}\nAt once       up to {} scenes, when there is room\n\nMeasured with pictures of 1920 x 1080, one browser at a time:\nFlat scenes   {}\n3D scenes     {}\nEncoding      {}",
         text("processor"), s["threads"], gb("memoryMb"), gb("freeDiskMb"), text("graphics"),
         if s["graphicsHardware"] == false { ", drawn by the processor" } else { "" }, s["scenes"], speed("flat"), speed("webgl"), speed("encode"))
 }

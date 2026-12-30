@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>EngineX</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; --back: #f5f7fa; --glow: #dfe8f3; --text: #10243e; --soft: #56677d; --line: #d5dee8; --lift: #fff; --accent: #e8602c; --good: #0f8f7c; --bad: #c2473d; --metal: #c9d5e3; }
+  @media (prefers-color-scheme: dark) { :root { --back: #0b1624; --glow: #16304f; --text: #f1f5fa; --soft: #9db0c5; --line: #22364d; --lift: #13243a; --accent: #ff7a45; --good: #3fd1b8; --bad: #ef8379; --metal: #2b4566; } }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; min-height: 460px; padding: 20px 26px; overflow: hidden auto; user-select: none; color: var(--text); font: 15px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(120% 60% at 50% 22%, var(--glow), transparent 70%) var(--back); }
+  header { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  header img { width: 26px; }
+  header small { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--soft); }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 12px 0; }
+  h1 { margin-top: 18px; font-size: 23px; line-height: 1.25; font-weight: 650; letter-spacing: -.015em; }
+  p { margin: 8px auto 0; max-width: 34ch; color: var(--soft); text-wrap: balance; }
+  [hidden] { display: none !important; }
+
+  svg.art { width: min(100%, 290px); max-height: 34vh; overflow: visible; }
+  .metal { fill: var(--metal); } .screen { fill: #10243e; stroke: var(--text); stroke-width: 5; } .hole { fill: var(--back); }
+  .film { animation: run 5s linear infinite; }
+  .play { fill: #ff7a45; transform-origin: 145px 80px; animation: beat 2.4s ease-in-out infinite; }
+  .reel { transform-box: fill-box; transform-origin: center; animation: turn 6s linear infinite; }
+  .tick { fill: none; stroke: #3fd1b8; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 80; stroke-dashoffset: 80; }
+  [data-look=ready] .tick { animation: draw .6s .15s ease-out forwards; }
+  [data-look=ready] .play, [data-look=failed] .play, body:not([data-look=ready]) .tick { display: none; }
+  [data-look=ready] :is(.film, .reel) { animation-duration: 22s; }
+  [data-look=working] :is(.film, .reel) { animation-duration: 2.4s; }
+  [data-look=failed] :is(.film, .reel) { animation-play-state: paused; }
+  .stop { stroke: #ef8379; stroke-width: 8; stroke-linecap: round; } body:not([data-look=failed]) .stop { display: none; }
+  @keyframes run { to { transform: translateX(-44px); } }
+  @keyframes turn { to { transform: rotate(-360deg); } }
+  @keyframes beat { 50% { transform: scale(1.14); } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+
+  .code { display: flex; gap: 7px; margin-top: 20px; font-variant-numeric: tabular-nums; }
+  .code span { width: 44px; height: 58px; display: grid; place-items: center; border-radius: 12px; background: var(--lift); border: 1px solid var(--line); font-size: 30px; font-weight: 650; }
+  .code span.half { margin-right: 10px; }
+  .code.long span { width: 36px; height: 48px; font-size: 22px; }
+  button { margin-top: 16px; padding: 7px 14px; border: 0; border-radius: 9px; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { background: var(--lift); } button:focus-visible { outline: 2px solid var(--accent); }
+  .bar { height: 5px; border-radius: 9px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); transition: width .6s; }
+  #load { width: 220px; margin-top: 20px; } #load.open i { width: 35% !important; animation: slide 1.4s ease-in-out infinite alternate; }
+  @keyframes slide { from { transform: translateX(-40%); } to { transform: translateX(225%); } }
+  ul { width: 100%; margin-top: 20px; padding: 0; list-style: none; text-align: left; font-size: 14px; }
+  li { padding: 8px 2px; } li div:first-child { display: flex; gap: 12px; justify-content: space-between; }
+  li b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } li span { flex: none; color: var(--soft); font-variant-numeric: tabular-nums; }
+  li .bar { margin-top: 7px; } li.done span { color: var(--good); } li.failed span { color: var(--bad); }
+  footer { font-size: 12px; line-height: 1.6; color: var(--soft); text-align: center; text-wrap: balance; min-height: 40px; }
+</style>
+<body data-look="starting">
+<header><img src="icon.png" alt="">EngineX<small id="version"></small></header>
+<main>
+  <svg class="art" viewBox="0 0 290 160" aria-hidden="true">
+    <defs><clipPath id="strip"><rect x="8" y="58" width="274" height="44" rx="6"/></clipPath></defs>
+    <g clip-path="url(#strip)"><g class="film" id="film"><rect class="metal" x="0" y="58" width="352" height="44"/></g></g>
+    <g class="reel"><circle class="metal" cx="34" cy="80" r="30"/><circle class="hole" cx="34" cy="64" r="6.5"/><circle class="hole" cx="20" cy="88" r="6.5"/><circle class="hole" cx="48" cy="88" r="6.5"/></g>
+    <g class="reel"><circle class="metal" cx="256" cy="80" r="30"/><circle class="hole" cx="256" cy="64" r="6.5"/><circle class="hole" cx="242" cy="88" r="6.5"/><circle class="hole" cx="270" cy="88" r="6.5"/></g>
+    <rect class="screen" x="78" y="30" width="134" height="100" rx="16"/>
+    <path class="play" d="M130 56v48l40-24z"/>
+    <path class="tick" d="M122 82l16 16 30-34"/>
+    <path class="stop" d="M130 65l30 30M160 65l-30 30"/>
+  </svg>
+  <section aria-live="polite"><h1 id="title">EngineX is starting</h1><p id="words"></p></section>
+  <div class="bar" id="load"><i></i></div>
+  <div class="code" id="code" role="text" hidden></div>
+  <button id="copy" type="button" hidden>Copy the numbers</button>
+  <ul id="jobs" hidden></ul>
+</main>
+<footer id="parts"></footer>
+<script>
+  const $ = id => document.getElementById(id);
+  const make = (tag, className, text) => { const e = document.createElement(tag); e.className = className || ''; if (text !== undefined) e.textContent = text; return e; };
+  for (let x = 8; x < 350; x += 22) for (const y of [63, 90]) {
+    const hole = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    for (const [k, v] of Object.entries({ class: 'hole', x, y, width: 10, height: 7, rx: 2 })) hole.setAttribute(k, v);
+    $('film').append(hole);
+  }
+  let code = '', back;
+  const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  function show(v) {
+    const working = v.jobs.some(j => j.state === 'working'), pairing = v.state === 'pairing', on = v.state === 'connected';
+    document.body.dataset.look = on ? (v.offline ? 'starting' : working ? 'working' : 'ready') : v.state;
+    set('title', on ? (v.offline ? 'EngineX is waiting for the internet' : working ? 'Your video is being processed' : 'Ready for your next video')
+      : pairing ? 'Connect this computer' : v.state === 'failed' ? 'EngineX could not go on' : 'EngineX is starting');
+    set('words', v.state === 'failed' || (pairing && v.words) || v.state === 'starting' ? v.words || 'This takes a moment.'
+      : pairing ? (/\D/.test(v.code) ? 'Check that the page in your browser shows the same code.' : 'Type these numbers in the app that should use this computer.')
+      : v.offline ? 'The connection comes back by itself. You can leave this window open.' : 'Leave this window open while your videos are processed.');
+    $('load').hidden = v.state !== 'starting';
+    $('load').classList.toggle('open', v.percent == null);
+    $('load').firstChild.style.width = (v.percent || 0) + '%';
+    if (v.code !== code) {
+      code = v.code;
+      $('code').replaceChildren(...[...code].map((c, i) => make('span', i === code.length / 2 - 1 ? 'half' : '', c)));
+      $('code').classList.toggle('long', code.length > 6);
+      $('code').setAttribute('aria-label', [...code].join(' '));
+      set('copy', 'Copy the numbers');
+    }
+    $('code').hidden = !pairing || !code;
+    $('copy').hidden = $('code').hidden || /\D/.test(code);
+    $('jobs').hidden = !on || !v.jobs.length;
+    // What is being made now comes first, and then the newest of the rest.
+    const jobs = [...v.jobs.filter(j => j.state === 'working'), ...v.jobs.filter(j => j.state !== 'working').reverse()];
+    $('jobs').replaceChildren(...jobs.map(j => {
+      const li = make('li', j.state), line = make('div');
+      line.append(make('b', '', j.name), make('span', '', j.state === 'done' ? `Done in ${j.seconds} s` : j.state === 'failed' ? 'Not processed here' : Math.round(j.part * 100) + ' %'));
+      li.append(line);
+      if (j.state === 'working') { const bar = make('div', 'bar'), i = make('i'); i.style.width = j.part * 100 + '%'; bar.append(i); li.append(bar); }
+      return li;
+    }));
+    const p = v.parts || {}, gb = p.memoryMb ? Math.round(p.memoryMb / 1024) + ' GB of memory' : '';
+    set('parts', [p.graphics, p.processor && p.processor.replace(/ w\/.*/, ''), gb].filter(Boolean).join(', '));
+    set('version', 'Version ' + v.version);
+  }
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(code); set('copy', 'The numbers are copied'); } catch { set('copy', 'They could not be copied'); }
+    clearTimeout(back); back = setTimeout(() => set('copy', 'Copy the numbers'), 2500);
+  };
+  addEventListener('contextmenu', e => e.preventDefault());
+  const news = new EventSource('news');
+  news.onmessage = e => show(JSON.parse(e.data));
+</script>

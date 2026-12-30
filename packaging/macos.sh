@@ -34,6 +34,7 @@ cat > "$APP/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>EngineX</string><key>CFBundleURLSchemes</key><array><string>enginex</string></array></dict></array>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
 </dict></plist>
 PLIST

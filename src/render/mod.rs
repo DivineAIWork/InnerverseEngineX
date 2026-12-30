@@ -13,6 +13,7 @@ mod cdp;
 pub mod edge;
 mod service;
 
+use crate::room::With;
 use anyhow::{bail, Context, Result};
 use base64::Engine as _;
 use serde_json::Value;
@@ -87,6 +88,8 @@ async fn render_range(edge: &edge::Edge, url: &str, first: u32, last: u32, to: P
             Ok(x) => if tx.send(x).await.is_err() { break }, // the packer failed; its error surfaces below
             Err(e) => { res = Err(e); break; }
         }
+        // Without its drawing process a browser goes on with empty pictures, so a long scene is not drawn to its end.
+        if i % 30 == 29 && drawer.is_some() && edge.drawer().await != drawer { break; }
     }
     drop(tx);
     let packed = packer.await?;
@@ -115,6 +118,11 @@ pub async fn run(argv: Vec<String>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// What EngineX chose to draw with.
+fn with() -> With {
+    With::of(&std::env::var("ENGINEX_DRAW").unwrap_or_default())
 }
 
 /// One scene to one MP4.
@@ -151,7 +159,7 @@ async fn run_job(src: &str) -> Result<Value> {
     let dims = (width, height, fps);
     let t0 = Instant::now();
     let job = svc.start(width, height, fps, frames, crf, preset, scene).await?;
-    let edges = futures_util::future::try_join_all((0..tabs).map(|_| edge::Edge::launch(None, &[]))).await;
+    let edges = futures_util::future::try_join_all((0..tabs).map(|_| edge::Edge::launch(None, with()))).await;
     let edges = match edges {
         Ok(e) => e,
         Err(e) => {
@@ -224,7 +232,7 @@ async fn run_frames(src: &str) -> Result<Value> {
     let scale = j["scale"].as_f64().unwrap_or(0.35).clamp(0.1, 1.0);
     let api = api_of(&j)?;
     let script = |k: &str| j[k].as_str().filter(|s| !s.is_empty());
-    let edge = edge::Edge::launch(None, &[]).await?;
+    let edge = edge::Edge::launch(None, with()).await?;
     let out = async {
         let tab = edge.open_tab(width, height).await?;
         tab.open_scene(url, &api).await?;

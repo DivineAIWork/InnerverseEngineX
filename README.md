@@ -1,13 +1,14 @@
 # EngineX
 
-EngineX turns web pages into videos on your own computer.
+EngineX processes videos on your own computer. It turns web pages into the finished video file.
 
 A scene is an ordinary HTML page, so anything a browser can draw can become a video: CSS, SVG, canvas, WebGL, charts, maths or your favourite animation library. EngineX opens the page in a browser without a window, moves it from one picture to the next, encodes the pictures with ffmpeg, puts the scenes together and mixes the voices, the music and the effects. The result is an MP4 that plays everywhere.
 
 - **Every picture is exact.** EngineX tells the page the time of each picture, so a slow computer makes the same video as a fast one.
-- **It uses the whole computer, politely.** Scenes are drawn side by side, and your own programs go first.
+- **It uses the whole computer, politely.** Scenes of one or several videos are drawn side by side, as many as the processor, the memory and the graphics card have room for at that moment, and your own programs go first.
+- **It keeps going.** EngineX draws with your strongest graphics card. When that one has a problem it uses the other one, and a computer without a graphics card draws everything with its processor.
 - **The sound is finished too.** Music becomes quieter while somebody speaks, and the whole video gets one even loudness.
-- **It works alone or for an app.** Use it from the command line, or connect it to any app that speaks its [open protocol](docs/SERVER.md), and that app's videos are made on your computer.
+- **It works alone or for an app.** Use it from the command line, or connect it to any app that speaks its [open protocol](docs/SERVER.md), and that app's videos are processed on your computer.
 
 ## Install it
 
@@ -25,7 +26,7 @@ EngineX draws with Microsoft Edge or Google Chrome. On a computer that has neith
 
 It makes the video files with [ffmpeg](https://ffmpeg.org). When your computer has no suitable ffmpeg, EngineX gets one from a publisher of ffmpeg the first time, and keeps it. [About ffmpeg](docs/FFMPEG.md) says from whom and under which licence.
 
-## Make a video
+## Process a video
 
 This repository has an [example](example):
 
@@ -71,7 +72,9 @@ The same `t` must always give the same picture, so a page does not use the clock
 
 ## Connect it to an app
 
-Open EngineX. Its window shows six numbers. Type them in the app that should use your computer, and from then on the app's videos are made there. EngineX remembers the app, so you do this once. `enginex disconnect` forgets it.
+Open EngineX. Its window shows six numbers. Type them in the app that should use your computer, and from then on the app's videos are processed there. EngineX remembers the app, so you do this once. `enginex disconnect` forgets it.
+
+The window also shows the scenes that are being processed, and closing it ends EngineX. On a computer without a screen, run `enginex` in a terminal, and it says the same in words.
 
 An app on another computer cannot see this window's numbers. When you know the address of its website, `enginex connect https://video.example` shows a longer code that works there from anywhere.
 

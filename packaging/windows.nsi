@@ -26,6 +26,8 @@ VIAddVersionKey FileDescription "EngineX"
 VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey LegalCopyright "The EngineX authors"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\EngineX"
+; A website can open EngineX with the link enginex://open. Nothing from the link reaches the program.
+!define LINK "Software\Classes\enginex"
 ; Many Windows computers look for commands here, so "enginex" works in a terminal too.
 !define COMMAND "$LOCALAPPDATA\Microsoft\WindowsApps\enginex.cmd"
 
@@ -52,12 +54,16 @@ Section
   Delete "$INSTDIR\enginex.json"
   File /r "${IN}\*.*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\EngineX.lnk" "$INSTDIR\enginex.exe" "" "$INSTDIR\icon.ico"
+  CreateShortcut "$SMPROGRAMS\EngineX.lnk" "$INSTDIR\enginex-window.exe" "" "$INSTDIR\icon.ico"
   ${If} ${FileExists} "$LOCALAPPDATA\Microsoft\WindowsApps\*.*"
     FileOpen $0 "${COMMAND}" w
     FileWrite $0 '@"%LOCALAPPDATA%\Programs\EngineX\enginex.exe" %*$\r$\n'
     FileClose $0
   ${EndIf}
+  WriteRegStr HKCU "${LINK}" "" "URL:EngineX"
+  WriteRegStr HKCU "${LINK}" "URL Protocol" ""
+  WriteRegStr HKCU "${LINK}\DefaultIcon" "" "$INSTDIR\icon.ico"
+  WriteRegStr HKCU "${LINK}\shell\open\command" "" '"$INSTDIR\enginex-window.exe"'
   WriteRegStr HKCU "${KEY}" "DisplayName" "EngineX"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\icon.ico"
@@ -74,6 +80,7 @@ SectionEnd
 Section "Uninstall"
   !insertmacro WaitUntilClosed
   Delete "$INSTDIR\enginex.exe"
+  Delete "$INSTDIR\enginex-window.exe"
   Delete "$INSTDIR\icon.ico"
   Delete "$INSTDIR\enginex.json"
   Delete "$INSTDIR\licences\*.txt"
@@ -88,8 +95,10 @@ Section "Uninstall"
   Delete "$LOCALAPPDATA\EngineX\connection.json"
   RMDir /r "$LOCALAPPDATA\EngineX\scenes"
   RMDir /r "$LOCALAPPDATA\EngineX\work"
+  RMDir /r "$LOCALAPPDATA\EngineX\window"
   RMDir /r "$LOCALAPPDATA\EngineX\browser"
   RMDir /r "$LOCALAPPDATA\EngineX\ffmpeg"
   RMDir "$LOCALAPPDATA\EngineX"
   DeleteRegKey HKCU "${KEY}"
+  DeleteRegKey HKCU "${LINK}"
 SectionEnd

@@ -1,4 +1,4 @@
-//! This computer: its name, where EngineX keeps its files, how much it can do at once, and how programs are ended.
+//! This computer: its name, where EngineX keeps its files, what it has, and how programs are ended.
 
 use std::path::PathBuf;
 
@@ -103,13 +103,6 @@ pub fn memory_mb() -> Option<u64> {
         let mem = std::fs::read_to_string("/proc/meminfo").ok()?;
         mem.lines().find(|l| l.starts_with("MemTotal:"))?.split_whitespace().nth(1)?.parse::<u64>().ok().map(|kb| kb >> 10)
     }
-}
-
-/// How many scenes are drawn at once. The person goes on working on this computer, so it never takes all of it.
-pub fn scenes_at_once() -> usize {
-    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
-    let by_memory = memory_mb().map_or(1, |mb| mb as usize / 6000);
-    (threads / 6).min(by_memory).clamp(1, 4)
 }
 
 /// Everything that is started from here ends with EngineX, also when its window is simply closed.

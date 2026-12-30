@@ -33,6 +33,7 @@ impl Ffmpeg {
         if !works(&path).await {
             bail!("EngineX got ffmpeg, but it does not run on this computer. {}.", ffmpeg_get::BY_HAND);
         }
+        crate::view::starting("");
         println!("ffmpeg is ready.");
         Ok(Ffmpeg(path))
     }

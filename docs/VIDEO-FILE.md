@@ -1,6 +1,6 @@
 # The video file
 
-`enginex render video.json -o video.mp4` makes a video from a file like this. All paths start from the folder of the file and stay inside it.
+`enginex render video.json -o video.mp4` processes a file like this into a video. All paths start from the folder of the file and stay inside it.
 
 | Field | What it is |
 |---|---|

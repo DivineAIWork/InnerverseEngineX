@@ -5,6 +5,7 @@ use crate::ffmpeg::Ffmpeg;
 use crate::host::Host;
 use crate::inside::{Inside, Page, Scene};
 use crate::machine::{quietly, Running};
+use crate::room::{Room, With};
 use crate::{cover, sound};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -15,8 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
-/// Browsers per scene, and pictures per piece.
-const BROWSERS: u32 = 3;
+/// Pictures per piece.
 const PIECE: u32 = 60;
 /// Finished scenes are kept for the video, and for the next one after a small change. The oldest go first.
 const KEEP_BYTES: u64 = 2 << 30;
@@ -30,6 +30,7 @@ pub struct Worker {
     pub ffmpeg: Ffmpeg,
     pub browser: String,
     pub folder: PathBuf,
+    pub room: Room,
 }
 
 /// The page itself is broken, so no other computer could draw it either.
@@ -43,6 +44,11 @@ impl std::fmt::Display for BrokenScene {
 }
 
 impl std::error::Error for BrokenScene {}
+
+fn about_graphics(error: &str) -> bool {
+    let e = error.to_ascii_lowercase();
+    ["webgl", "webgpu", "context lost", "gpu"].iter().any(|w| e.contains(w))
+}
 
 /// A file name for the `key` of a scene.
 fn file_name(key: &str) -> String {
@@ -98,6 +104,7 @@ impl Worker {
     }
 
     async fn scene(&self, id: Uuid, job: &Value, host: &Host) -> Result<Value> {
+        let place = self.room.enter(id).await;
         let began = Instant::now();
         let look = job["kind"] == "stills";
         let page: Page = serde_json::from_value(job["page"].clone()).context("the page of the job")?;
@@ -116,15 +123,15 @@ impl Worker {
         let (api, query) = (page.api.clone().unwrap_or_else(|| "enginex".into()), page.query.clone());
         let opened = self.inside.open(id, Scene::new(page, host.clone(), work.clone(), out.clone(), sound));
         let url = self.inside.page_url(id, name, &query);
-        let order = if look {
+        let mut order = if look {
             json!({ "url": url, "api": api, "width": job["width"], "height": job["height"], "times": job["times"], "scale": job["scale"].as_f64().unwrap_or(0.35),
                 "jpegQ": 70, "check": job["check"], "seconds": job["seconds"], "after": job["after"] })
         } else {
             json!({ "serviceUrl": self.inside.base, "scene": id, "url": url, "api": api, "width": job["width"], "height": job["height"], "fps": job["fps"],
-                "frames": job["frames"], "tabs": BROWSERS, "chunkFrames": PIECE, "crf": job["crf"].as_u64().unwrap_or(18), "preset": job["preset"].as_str().unwrap_or("medium"),
+                "frames": job["frames"], "tabs": place.browsers, "chunkFrames": PIECE, "crf": job["crf"].as_u64().unwrap_or(18), "preset": job["preset"].as_str().unwrap_or("medium"),
                 "startFrame": job["start"].as_f64().unwrap_or(0.0), "frameStep": job["step"].as_f64().unwrap_or(1.0) })
         };
-        let drawn = self.draw(if look { "--frames" } else { "--job" }, &order, &work);
+        let drawn = self.draw_somehow(if look { "--frames" } else { "--job" }, &mut order, &work, &opened.scene.pieces);
         tokio::pin!(drawn);
         let pieces = (job["frames"].as_f64().unwrap_or(1.0) / f64::from(PIECE)).max(1.0);
         let mut tick = tokio::time::interval(Duration::from_secs(3));
@@ -150,10 +157,35 @@ impl Worker {
         Ok(r)
     }
 
+    /// Draws with the best graphics card, and when that fails with the next way that this computer has.
+    async fn draw_somehow(&self, how: &str, order: &mut Value, work: &Path, pieces: &std::sync::atomic::AtomicU32) -> Result<Value> {
+        let mut failed = vec![];
+        let mut last = None;
+        for with in self.room.ways() {
+            pieces.store(0, Ordering::Relaxed);
+            match self.draw(how, order, work, with).await {
+                Ok(r) => {
+                    failed.iter().for_each(|w| self.room.failed(*w));
+                    return Ok(r);
+                }
+                // The page is wrong in the same way everywhere, unless it could not get its 3D picture.
+                Err(e) if e.is::<BrokenScene>() && !about_graphics(&e.to_string()) => return Err(e),
+                Err(e) => {
+                    println!("  Drawing with {} did not work: {e:#}.", with.told());
+                    failed.push(with);
+                    // It may have been too much for the computer, so the next try is a smaller one.
+                    order["tabs"] = json!(order["tabs"].as_u64().unwrap_or(1).min(2));
+                    last.get_or_insert(e);
+                }
+            }
+        }
+        Err(last.context("nothing could draw the scene")?)
+    }
+
     /// Draws in a program of its own, which is this same one with other words after its name.
-    async fn draw(&self, how: &str, order: &Value, work: &Path) -> Result<Value> {
+    async fn draw(&self, how: &str, order: &Value, work: &Path, with: With) -> Result<Value> {
         let mut c = tokio::process::Command::new(std::env::current_exe()?);
-        c.args(["draw", how, "-"]).env("ENGINEX_KEY", self.inside.key()).env("ENGINEX_BROWSER", &self.browser)
+        c.args(["draw", how, "-"]).env("ENGINEX_KEY", self.inside.key()).env("ENGINEX_BROWSER", &self.browser).env("ENGINEX_DRAW", with.word())
             // The browsers keep their own files there, and they go with the scene.
             .env("TMP", work).env("TEMP", work).env("TMPDIR", work)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());

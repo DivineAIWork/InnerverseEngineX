@@ -1,6 +1,7 @@
 //! Starts the installed Microsoft Edge or Google Chrome without a window, and opens pages in it.
 
 use super::cdp::Cdp;
+use crate::room::With;
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -44,7 +45,7 @@ pub struct Edge {
 }
 
 impl Edge {
-    pub async fn launch(exe: Option<&str>, extra: &[String]) -> Result<Edge> {
+    pub async fn launch(exe: Option<&str>, with: With) -> Result<Edge> {
         let exe = find(exe)?;
         static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let profile = std::env::temp_dir().join(format!("enginex-browser-{}-{}", std::process::id(),
@@ -73,10 +74,10 @@ impl Edge {
                 "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                 "--disable-backgrounding-occluded-windows", "--disable-ipc-flooding-protection",
                 "--force-color-profile=srgb", "--autoplay-policy=no-user-gesture-required",
-                "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader",
+                "--enable-unsafe-swiftshader",
                 "--window-size=1920,1080",
             ])
-            .args(extra)
+            .args(with.flags())
             .arg("about:blank")
             .kill_on_drop(true)
             .stdout(std::process::Stdio::null())

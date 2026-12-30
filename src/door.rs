@@ -64,6 +64,7 @@ fn numbers() -> String {
 }
 
 fn show(code: &str) {
+    crate::view::pairing(code);
     println!("\nThis computer is ready. To connect it, type these numbers in the app that should use it:\n\n        {} {}\n", &code[..3], &code[3..]);
 }
 
@@ -91,13 +92,12 @@ pub async fn open(now: Shared, only: Option<u16>) -> Option<u16> {
 /// Is EngineX open on this computer already?
 pub async fn already() -> bool {
     let Ok(http) = reqwest::Client::builder().timeout(Duration::from_millis(700)).build() else { return false };
-    let looks = PORTS.map(|p| http.get(format!("http://127.0.0.1:{p}/hello")).send());
-    for r in futures_util::future::join_all(looks).await.into_iter().flatten() {
-        if r.text().await.is_ok_and(|t| t.starts_with("EngineX is open")) {
-            return true;
-        }
-    }
-    false
+    // Each answer is read at once: the ports where nobody is take the whole time, and it counts for the reading too.
+    let looks = PORTS.map(|p| {
+        let ask = http.get(format!("http://127.0.0.1:{p}/hello")).send();
+        async { ask.await.ok()?.text().await.ok() }
+    });
+    futures_util::future::join_all(looks).await.into_iter().flatten().any(|t| t.starts_with("EngineX is open"))
 }
 
 /// The website that asks, when it may: any safe one while EngineX waits for its numbers, and later only its own.
