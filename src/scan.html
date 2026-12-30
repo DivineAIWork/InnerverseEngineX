@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; background: linear-gradient(#10233f, #1d5c63); overflow: hidden; font: 600 26px system-ui, sans-serif; color: #fff; }
+  .card { position: absolute; width: 260px; padding: 24px; border-radius: 20px; background: #ffffff22; box-shadow: 0 12px 40px #0006; }
+  canvas { position: absolute; inset: 0; width: 100vw; height: 100vh; display: none; }
+</style>
+<canvas width="1920" height="1080"></canvas>
+<script>
+  // Two kinds of scene, the way most videos have them: moving cards and words, and a lit 3D shape with soft shadows.
+  const cards = Array.from({ length: 40 }, (_, i) => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    c.textContent = 'Picture number ' + i;
+    document.body.append(c);
+    return c;
+  });
+  const canvas = document.querySelector('canvas'), gl = canvas.getContext('webgl2');
+  let time;
+  if (gl) {
+    const part = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); return s; };
+    const p = gl.createProgram();
+    gl.attachShader(p, part(gl.VERTEX_SHADER, `#version 300 es
+      void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0, 1); }`));
+    gl.attachShader(p, part(gl.FRAGMENT_SHADER, `#version 300 es
+      precision highp float; uniform float t; out vec4 o;
+      float far(vec3 p) { vec3 q = mod(p + 2., 4.) - 2.; return min(length(q) - .8 - .1 * sin(p.x * 3. + t), p.y + 1.5); }
+      float march(vec3 a, vec3 d) { float s = .02; for (int i = 0; i < 64; i++) { float f = far(a + d * s); if (f < .002 || s > 40.) break; s += f * .8; } return s; }
+      void main() {
+        vec2 u = (gl_FragCoord.xy - vec2(960, 540)) / 540.;
+        vec3 a = vec3(t, 1, -6), d = normalize(vec3(u, 1.6)), l = normalize(vec3(.6, 1, -.4));
+        vec3 p = a + d * march(a, d); vec2 e = vec2(.002, 0);
+        vec3 n = normalize(vec3(far(p + e.xyy) - far(p - e.xyy), far(p + e.yxy) - far(p - e.yxy), far(p + e.yyx) - far(p - e.yyx)));
+        o = vec4(vec3(.9, .5, .3) * (.2 + max(dot(n, l), 0.) * step(20., march(p + n * .02, l))), 1);
+      }`));
+    gl.linkProgram(p);
+    gl.useProgram(p);
+    time = gl.getUniformLocation(p, 't');
+  }
+  let solid = false;
+  window.enginex = {
+    ready: document.fonts.ready,
+    about() {
+      const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      return { graphics: gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : '', webgl2: !!gl, maxTexture: gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 0,
+        h264: document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"') !== '' };
+    },
+    solid() { solid = true; canvas.style.display = 'block'; cards.forEach(c => c.remove()); return !!gl; },
+    seek(t) {
+      if (!solid) { cards.forEach((c, i) => { c.style.transform = `translate(${(i * 197 + t * 90) % 1800}px, ${(i * 131) % 1000 + 40 * Math.sin(t + i)}px) rotate(${t * 20 + i}deg)`; }); return; }
+      gl.uniform1f(time, t);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // waits until it is really drawn
+    },
+  };
+</script>

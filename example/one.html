@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10233f; overflow: hidden; }
+  svg { width: 100vw; height: 100vh; }
+  text { font: 700 84px system-ui, sans-serif; fill: #fff; text-anchor: middle; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1280 720">
+  <circle id="ball" r="60" fill="#ff7a45" />
+  <text id="words" x="640" y="600">This page is a video.</text>
+</svg>
+<script type="module">
+  import { scene } from './enginex.js';
+  const ball = document.getElementById('ball'), words = document.getElementById('words');
+  scene(t => {
+    ball.setAttribute('cx', 160 + 960 * Math.min(t / 3, 1));
+    ball.setAttribute('cy', 420 - 280 * Math.abs(Math.sin(t * Math.PI)));
+    words.style.opacity = Math.min(t, 1);
+  });
+</script>
+</body>
+</html>

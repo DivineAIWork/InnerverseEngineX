@@ -1,0 +1,16 @@
+{
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "scenes": [
+    { "page": "one.html", "seconds": 3 },
+    { "page": "two.html", "seconds": 3 }
+  ],
+  "sound": {
+    "music": { "url": "media/music.wav", "volume": 0.8, "fadeOut": 1 },
+    "effects": [
+      { "url": "media/tick.wav", "at": 1 },
+      { "url": "media/tick.wav", "at": 3 }
+    ]
+  }
+}

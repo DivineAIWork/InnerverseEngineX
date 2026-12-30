@@ -1,0 +1,388 @@
+//! EngineX turns web pages into videos on this computer.
+//!
+//!   enginex render video.json -o video.mp4     a video from pages in a folder
+//!   enginex connect https://video.example      works for a server: shows a code, and then waits for its jobs
+//!   enginex                                    the same, for the server in enginex.json beside the program
+//!   enginex scan                               shows what this computer has and how fast it is (--json for programs)
+//!   enginex disconnect                         forgets the server
+//!
+//!   --scenes 3       how many scenes are drawn at once (the computer decides without it)
+//!   --port 47815     where the server's website finds this computer (47810 to 47819 without it)
+//!   --no-browser     does not open the server's page
+
+mod browser;
+mod cover;
+mod door;
+mod ffmpeg;
+mod files;
+mod host;
+mod inside;
+mod local;
+mod machine;
+mod render;
+mod scan;
+mod server;
+mod sound;
+mod work;
+
+use anyhow::{bail, Context, Result};
+use host::Host;
+use serde_json::{json, Value};
+use server::{Forgotten, Server};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use uuid::Uuid;
+
+const HELP: &str = "EngineX turns web pages into videos on your own computer.
+
+  enginex render <video.json> -o <video.mp4>   makes a video from pages in a folder
+  enginex connect <address>                    makes the videos of a server that supports EngineX
+  enginex disconnect                           forgets that server
+  enginex scan                                 shows what this computer has and how fast it is
+  enginex version
+
+  --scenes <number>    how many scenes are drawn at the same time
+  --port <number>      where the website of the server finds this computer
+  --no-browser         does not open the page of the server";
+
+enum Do {
+    Connect(Option<String>),
+    /// True: as JSON.
+    Scan(bool),
+    Render { file: PathBuf, out: PathBuf },
+    Disconnect,
+    Help,
+}
+
+struct Args {
+    what: Do,
+    port: Option<u16>,
+    scenes: usize,
+    browser: bool,
+}
+
+fn args(list: Vec<String>) -> Result<Args> {
+    let (mut port, mut scenes, mut browser, mut json, mut out, mut words) = (None, machine::scenes_at_once(), true, false, None, vec![]);
+    let mut it = list.into_iter();
+    while let Some(k) = it.next() {
+        let mut v = || it.next().with_context(|| format!("{k} needs a value"));
+        match k.as_str() {
+            "--port" => port = Some(v()?.parse().context("--port needs a number")?),
+            "--scenes" => scenes = v()?.parse::<usize>().context("--scenes needs a number")?.clamp(1, 12),
+            "--json" => json = true,
+            "--no-browser" => browser = false,
+            "-o" | "--out" => out = Some(PathBuf::from(v()?)),
+            "-h" | "--help" => words.push("help".to_string()),
+            "--version" => words.push("version".to_string()),
+            _ if k.starts_with('-') => bail!("EngineX does not know {k}.\n\n{HELP}"),
+            _ => words.push(k),
+        }
+    }
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let what = match words[..] {
+        [] => Do::Connect(None),
+        ["connect", address] => Do::Connect(Some(address.to_string())),
+        ["render", file] => Do::Render { file: file.into(), out: out.unwrap_or_else(|| "video.mp4".into()) },
+        ["scan"] => Do::Scan(json),
+        ["disconnect"] => Do::Disconnect,
+        ["help", ..] => Do::Help,
+        ["version", ..] => {
+            println!("{}", env!("CARGO_PKG_VERSION"));
+            std::process::exit(0)
+        }
+        _ => bail!("EngineX does not know \"{}\".\n\n{HELP}", words.join(" ")),
+    };
+    Ok(Args { what, port, scenes, browser })
+}
+
+fn main() {
+    let list: Vec<String> = std::env::args().skip(1).collect();
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a runtime");
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    // The drawing part is in the same file, so that there is one program to install.
+    if list.first().is_some_and(|c| c == "draw") {
+        if let Err(e) = rt.block_on(render::run(list[1..].to_vec())) {
+            eprintln!("{e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let clicked = list.is_empty();
+    // A Mac app has no window of its own to write in, so it opens itself again in the Terminal.
+    #[cfg(target_os = "macos")]
+    if clicked && !std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+        if let Ok(me) = std::env::current_exe() {
+            let _ = std::process::Command::new("open").args(["-a", "Terminal"]).arg(me).status();
+        }
+        return;
+    }
+    if let Err(e) = rt.block_on(start(list)) {
+        println!("\n{e:#}\n");
+        // The window of a program that was opened with a double click would close before anybody can read this.
+        if clicked {
+            println!("Press Enter to close this window.");
+            let _ = std::io::stdin().read_line(&mut String::new());
+        }
+        std::process::exit(1);
+    }
+}
+
+/// The server that this copy of EngineX was made for, from enginex.json beside the program.
+fn own_server() -> Option<String> {
+    let file = machine::beside("enginex.json")?;
+    let v: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    v["server"].as_str().filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// What a server says about itself in /enginex.json (docs/SERVER.md).
+struct About {
+    site: String,
+    api: String,
+    name: String,
+    /// The page where a person types the code.
+    connect: String,
+}
+
+fn address(a: &str) -> Result<String> {
+    let a = a.trim().trim_end_matches('/');
+    let near = |h: &str| a.strip_prefix(h).is_some_and(|rest| rest.is_empty() || rest.starts_with(':'));
+    if a.starts_with("https://") || near("http://127.0.0.1") || near("http://localhost") {
+        return Ok(a.to_string());
+    }
+    bail!("The address of the server has to start with https://.")
+}
+
+async fn about(site: &str) -> Result<About> {
+    let site = address(site)?;
+    let r = reqwest::Client::new().get(format!("{site}/enginex.json")).timeout(Duration::from_secs(20)).send().await
+        .map_err(|e| e.without_url()).with_context(|| format!("{site} could not be reached. Check your internet connection and open EngineX again"))?;
+    // A server without the file answers at its own address.
+    let v: Value = if r.status().is_success() { r.json().await.unwrap_or(Value::Null) } else { Value::Null };
+    let text = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    Ok(About {
+        api: address(&text("api").unwrap_or_else(|| site.clone()))?,
+        name: text("name").unwrap_or_else(|| site.clone()),
+        connect: address(&text("connect").unwrap_or_else(|| site.clone()))?,
+        site,
+    })
+}
+
+async fn start(list: Vec<String>) -> Result<()> {
+    let a = args(list)?;
+    let folder = machine::folder();
+    std::fs::create_dir_all(&folder).with_context(|| format!("The folder {} could not be made", folder.display()))?;
+    let server = match a.what {
+        Do::Help => {
+            println!("{HELP}");
+            return Ok(());
+        }
+        Do::Disconnect => {
+            let _ = std::fs::remove_file(folder.join("connection.json"));
+            println!("This computer has forgotten the server. It gets a new code the next time EngineX connects.");
+            return Ok(());
+        }
+        Do::Scan(json) => {
+            let worker = ready(folder, false).await?;
+            let specs = scan::specs(&worker, a.scenes, true).await;
+            println!("\n{}", if json { serde_json::to_string_pretty(&specs)? } else { scan::told(&specs) });
+            return Ok(());
+        }
+        Do::Render { file, out } => {
+            let worker = ready(folder, false).await?;
+            tokio::select! {
+                r = local::render(&worker, &file, &out, a.scenes) => return r,
+                _ = tokio::signal::ctrl_c() => bail!("Stopped."),
+            }
+        }
+        Do::Connect(s) => s.or_else(own_server),
+    };
+    let Some(server) = server else {
+        bail!("{HELP}");
+    };
+    println!("EngineX {}", env!("CARGO_PKG_VERSION"));
+    let about = about(&server).await?;
+    if door::already(&about.site).await {
+        bail!("EngineX is open on this computer already. You can use that window.");
+    }
+    let worker = ready(folder.clone(), true).await?;
+    // The server gets this too, so that it can choose scenes that suit this computer.
+    let specs = scan::specs(&worker, a.scenes, false).await;
+    let server = Server::new(&about.api, &folder, specs)?;
+    let now: door::Shared = Arc::default();
+    let Some(port) = door::open(&about.site, now.clone(), a.port).await else { bail!("The ports 47810 to 47819 are all used by other programs. Close one of them, or choose another with --port.") };
+    println!("It makes the videos of {}, and up to {} {} at the same time. Its port is {port}.", about.name, a.scenes, if a.scenes == 1 { "scene" } else { "scenes" });
+
+    let work = async {
+        loop {
+            if !server.connected() {
+                pair(&server, &now, &about, a.browser).await;
+            }
+            now.lock().unwrap().connected = true;
+            println!("\nThis computer is connected. Leave this window open while your videos are made.");
+            serve(&worker, &server, a.scenes).await;
+            server.forget();
+            now.lock().unwrap().connected = false;
+            println!("\nThis computer was disconnected on {}.", about.name);
+        }
+    };
+    tokio::select! {
+        () = work => {}
+        _ = asked_to_close() => {}
+    }
+    println!("\nEngineX is closing.");
+    if server.connected() {
+        server.bye().await;
+    }
+    Ok(())
+}
+
+/// Everything that drawing needs. `alone`: no other EngineX uses the working folder.
+async fn ready(folder: PathBuf, alone: bool) -> Result<work::Worker> {
+    machine::end_together();
+    let ffmpeg = ffmpeg::Ffmpeg::find().await?;
+    let browser = browser::ready(&folder).await?;
+    work::tidy_up(&folder, alone).context("The working folder could not be made")?;
+    let inside = inside::Inside::start(ffmpeg.clone()).await?;
+    Ok(work::Worker { inside, ffmpeg, browser, folder })
+}
+
+async fn asked_to_close() {
+    #[cfg(unix)]
+    if let (Ok(mut t), Ok(mut h)) = (tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()), tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())) {
+        tokio::select! {
+            _ = t.recv() => {}
+            _ = h.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Shows a code until somebody has typed it on the server's page.
+async fn pair(server: &Server, now: &door::Shared, about: &About, mut browser: bool) {
+    let mut told = false;
+    loop {
+        let (code, secret) = match server.code().await {
+            Ok(c) => c,
+            Err(e) => {
+                if !std::mem::replace(&mut told, true) {
+                    println!("\nThe server gave no code yet: {e:#}. EngineX keeps trying.");
+                }
+                tokio::time::sleep(Duration::from_secs(10)).await;
+                continue;
+            }
+        };
+        told = false;
+        now.lock().unwrap().code = Some(code.clone());
+        println!("\nTo connect this computer, open {} and check that it shows this code:\n\n        {}\n", about.connect, readable(&code));
+        if std::mem::take(&mut browser) {
+            machine::open_page(&about.connect);
+        }
+        loop {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            match server.wait(&code, &secret).await {
+                Ok(None) => {}
+                Ok(Some(token)) => {
+                    now.lock().unwrap().code = None;
+                    if let Err(e) = server.keep(&token) {
+                        println!("The connection could not be saved: {e:#}");
+                        break;
+                    }
+                    return;
+                }
+                // Too old, or the server was started again: the next code. Without an answer the same one is asked about again.
+                Err(e) if e.to_string().contains("(404)") => break,
+                Err(_) => {}
+            }
+        }
+        now.lock().unwrap().code = None;
+    }
+}
+
+/// Eight letters are easier to compare in two halves.
+fn readable(code: &str) -> String {
+    let code: String = code.chars().filter(char::is_ascii_alphanumeric).take(16).collect();
+    if code.len() == 8 { format!("{}-{}", &code[..4], &code[4..]) } else { code }
+}
+
+/// Works until the server says that this computer is not connected any more.
+async fn serve(worker: &work::Worker, server: &Server, places: usize) {
+    let (tell, mut ended) = mpsc::unbounded_channel::<Uuid>();
+    let mut running: HashMap<Uuid, tokio::task::JoinHandle<()>> = HashMap::new();
+    let mut offline = false;
+    loop {
+        let ids: Vec<Uuid> = running.keys().copied().collect();
+        // A scene that ends frees a place, so the server is asked again at once.
+        let answer = tokio::select! {
+            r = server.next(places.saturating_sub(running.len()), &ids) => r,
+            Some(id) = ended.recv() => { running.remove(&id); continue }
+        };
+        let v = match answer {
+            Ok(v) => v,
+            Err(e) if e.is::<Forgotten>() => break,
+            Err(e) => {
+                if !std::mem::replace(&mut offline, true) {
+                    println!("The server does not answer: {e:#}. EngineX keeps trying.");
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            }
+        };
+        if std::mem::take(&mut offline) {
+            println!("The server answers again.");
+        }
+        for id in v["stop"].as_array().into_iter().flatten().filter_map(|x| x.as_str()?.parse::<Uuid>().ok()) {
+            if let Some(t) = running.remove(&id) {
+                t.abort();
+                println!("  Stopped, because it is not needed any more.");
+            }
+        }
+        for job in v["jobs"].as_array().into_iter().flatten().cloned() {
+            let Some(id) = job["id"].as_str().and_then(|x| x.parse::<Uuid>().ok()) else { continue };
+            let (w, server, tell) = (worker.clone(), server.clone(), tell.clone());
+            running.insert(id, tokio::spawn(async move {
+                // The name comes from the server and goes to a window, so only plain letters of it are shown.
+                let name: String = job["name"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(60).collect();
+                let what = match job["kind"].as_str() {
+                    Some("video") => "The finished video".to_string(),
+                    Some("stills") => format!("Pictures of scene {name}"),
+                    _ => format!("Scene {name}"),
+                };
+                println!("  {what}: started");
+                let began = std::time::Instant::now();
+                let ending = match w.run(id, &job, &Host::Server(server.clone(), id)).await {
+                    Ok(r) => {
+                        println!("  {what}: done in {:.0} seconds", began.elapsed().as_secs_f64());
+                        json!({ "result": r })
+                    }
+                    Err(e) => {
+                        println!("  {what}: not made here ({e:#})");
+                        json!({ "error": format!("{e:#}"), "scene": e.is::<work::BrokenScene>() })
+                    }
+                };
+                server.done(id, &ending).await;
+                let _ = tell.send(id);
+            }));
+        }
+    }
+    running.into_values().for_each(|t| t.abort());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_has_a_safe_address() {
+        assert_eq!(address("https://video.example/").unwrap(), "https://video.example");
+        assert!(address("http://localhost:3000").is_ok() && address("http://127.0.0.1:1").is_ok());
+        for bad in ["http://video.example", "http://localhost.evil.example", "file:///etc/passwd", "video.example"] {
+            assert!(address(bad).is_err(), "{bad}");
+        }
+    }
+}

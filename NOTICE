@@ -1,0 +1,7 @@
+EngineX
+Copyright 2026 The EngineX authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The installers of EngineX also have a copy of ffmpeg (https://ffmpeg.org), a separate program that EngineX starts. It is
+licensed under the GNU General Public License, version 3 or later, and is not a part of this repository.
