@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# EngineX-<version>-macos.pkg: for every Mac from macOS 11, with Apple or Intel chips. Runs on a Mac.
+# EngineX-<version>-macos.pkg: for every Mac from macOS 12, with Apple or Intel chips. Runs on a Mac.
 #
 # macOS warns about programs from people it does not know. With an Apple Developer account it does not:
 #   APP_IDENTITY="Developer ID Application: ..."  INSTALLER_IDENTITY="Developer ID Installer: ..."  NOTARY_PROFILE=<name>
 . "$(dirname "$0")/common.sh"
 cd "$ROOT"
-export MACOSX_DEPLOYMENT_TARGET=11.0
+export MACOSX_DEPLOYMENT_TARGET=12.0
 TARGETS="${CARGO_TARGET_DIR:-$ROOT/target}"
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
@@ -13,10 +13,8 @@ WORK="$DIST/macos"; rm -rf "$WORK"
 APP="$WORK/root/Applications/EngineX.app/Contents"
 mkdir -p "$APP/MacOS" "$APP/Resources" "$WORK/scripts"
 lipo -create -output "$APP/MacOS/enginex" "$TARGETS/aarch64-apple-darwin/release/enginex" "$TARGETS/x86_64-apple-darwin/release/enginex"
-ffmpeg_for darwin-arm64 "$WORK/ffmpeg-arm64"
-ffmpeg_for darwin-x64 "$WORK/ffmpeg-x64"
-if [ -z "${FFMPEG:-}" ]; then lipo -create -output "$APP/MacOS/ffmpeg" "$WORK/ffmpeg-arm64" "$WORK/ffmpeg-x64"; else cp "$WORK/ffmpeg-arm64" "$APP/MacOS/ffmpeg"; fi
-papers "$APP/Resources/licences" darwin-arm64 darwin-x64
+papers "$APP/Resources/licences"
+no_ffmpeg "$WORK/root"
 server_file "$APP/Resources"
 
 SET="$WORK/icon.iconset"; mkdir -p "$SET"
@@ -37,14 +35,14 @@ cat > "$APP/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
-  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
 </dict></plist>
 PLIST
 
 # A Mac with an Apple chip runs only signed programs. "-" is a signature without a name.
 ID="${APP_IDENTITY:--}"; MORE=()
 [ "$ID" = "-" ] || MORE=(--options runtime --timestamp)
-for f in "$APP/MacOS/ffmpeg" "$APP/MacOS/enginex" "${APP%/Contents}"; do codesign --force "${MORE[@]+"${MORE[@]}"}" --sign "$ID" "$f"; done
+for f in "$APP/MacOS/enginex" "${APP%/Contents}"; do codesign --force "${MORE[@]+"${MORE[@]}"}" --sign "$ID" "$f"; done
 codesign --verify --strict "${APP%/Contents}"
 
 cat > "$WORK/scripts/postinstall" <<'SCRIPT'

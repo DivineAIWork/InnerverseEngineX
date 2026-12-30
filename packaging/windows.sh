@@ -8,8 +8,8 @@ cargo build --release --locked
 BUILT="$(cygpath -u "${CARGO_TARGET_DIR:-$ROOT/target}")/release/enginex.exe"
 IN="$DIST/windows"; rm -rf "$IN"; mkdir -p "$IN"
 cp "$BUILT" "$IN/"; cp "$PACKAGING/icon.ico" "$IN/"
-ffmpeg_for win32-x64 "$IN/ffmpeg.exe"
-papers "$IN/licences" win32-x64
+papers "$IN/licences"
+no_ffmpeg "$IN"
 server_file "$IN"
 if [ -n "${SIGN:-}" ]; then $SIGN "$(cygpath -w "$IN/enginex.exe")"; fi
 OUT="$DIST/EngineX-$VERSION-windows.exe"

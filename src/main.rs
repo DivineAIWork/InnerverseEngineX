@@ -13,7 +13,9 @@
 mod browser;
 mod cover;
 mod door;
+mod download;
 mod ffmpeg;
+mod ffmpeg_get;
 mod files;
 mod host;
 mod inside;
@@ -243,7 +245,7 @@ async fn start(list: Vec<String>) -> Result<()> {
 /// Everything that drawing needs. `alone`: no other EngineX uses the working folder.
 async fn ready(folder: PathBuf, alone: bool) -> Result<work::Worker> {
     machine::end_together();
-    let ffmpeg = ffmpeg::Ffmpeg::find().await?;
+    let ffmpeg = ffmpeg::Ffmpeg::find(&folder).await?;
     let browser = browser::ready(&folder).await?;
     work::tidy_up(&folder, alone).context("The working folder could not be made")?;
     let inside = inside::Inside::start(ffmpeg.clone()).await?;

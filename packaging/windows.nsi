@@ -71,7 +71,6 @@ SectionEnd
 Section "Uninstall"
   !insertmacro WaitUntilClosed
   Delete "$INSTDIR\enginex.exe"
-  Delete "$INSTDIR\ffmpeg.exe"
   Delete "$INSTDIR\icon.ico"
   Delete "$INSTDIR\enginex.json"
   Delete "$INSTDIR\licences\*.txt"
@@ -82,11 +81,12 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\EngineX.lnk"
   Delete "${COMMAND}"
-  ; What EngineX kept: the connection, finished scenes and the small browser.
+  ; What EngineX kept: the connection, finished scenes, the small browser and ffmpeg.
   Delete "$LOCALAPPDATA\EngineX\connection.json"
   RMDir /r "$LOCALAPPDATA\EngineX\scenes"
   RMDir /r "$LOCALAPPDATA\EngineX\work"
   RMDir /r "$LOCALAPPDATA\EngineX\browser"
+  RMDir /r "$LOCALAPPDATA\EngineX\ffmpeg"
   RMDir "$LOCALAPPDATA\EngineX"
   DeleteRegKey HKCU "${KEY}"
 SectionEnd

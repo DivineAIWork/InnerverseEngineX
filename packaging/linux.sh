@@ -9,8 +9,8 @@ WORK="$DIST/linux"; rm -rf "$WORK"
 FILES="$WORK/files"; OPT="$FILES/opt/enginex"
 mkdir -p "$OPT" "$FILES/usr/bin" "$FILES/usr/share/applications" "$FILES/usr/share/icons/hicolor/512x512/apps"
 install -m 755 "${CARGO_TARGET_DIR:-$ROOT/target}/release/enginex" "$OPT/enginex"
-ffmpeg_for "linux-$CHIP" "$OPT/ffmpeg"
-papers "$OPT/licences" "linux-$CHIP"
+papers "$OPT/licences"
+no_ffmpeg "$FILES"
 server_file "$OPT"
 ln -s /opt/enginex/enginex "$FILES/usr/bin/enginex"
 install -m 644 "$PACKAGING/icon.png" "$FILES/usr/share/icons/hicolor/512x512/apps/enginex.png"
@@ -67,7 +67,7 @@ Name: enginex
 Version: $VERSION
 Release: 1
 Summary: Makes videos from web pages on this computer
-License: Apache-2.0 AND GPL-3.0-or-later
+License: Apache-2.0
 AutoReqProv: no
 Requires: glibc, nss, nspr, dbus-libs, atk, at-spi2-atk, at-spi2-core, mesa-libgbm, alsa-lib, libX11, libXcomposite, libXdamage, libXext, libXfixes, libXrandr, libxkbcommon, libxcb, expat
 %global debug_package %{nil}

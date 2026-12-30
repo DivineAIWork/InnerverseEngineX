@@ -16,7 +16,7 @@ while todo:
     used.add(one)
     # Tools that only help to build it are not a part of the program.
     todo += [d["pkg"] for d in nodes[one]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
-print("EngineX is made with these libraries. Each one keeps its own licence.\n")
+print("EngineX is made with these libraries, unchanged. Each one keeps its own licence, and its source is at the address below its name.\n")
 for p in sorted((p for p in meta["packages"] if p["id"] in used - {root}), key=lambda p: p["name"]):
     print("=" * 100)
     print(f"{p['name']} {p['version']}   {p['license'] or 'see below'}\n{p['repository'] or 'https://crates.io/crates/' + p['name']}\n")

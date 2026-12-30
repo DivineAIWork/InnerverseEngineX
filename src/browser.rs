@@ -2,10 +2,8 @@
 //! "Chrome for Testing", the small one without windows that Google publishes for programs, and keeps it for the next time.
 
 use anyhow::{Context, Result};
-use futures_util::StreamExt;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use tokio::io::AsyncWriteExt;
 
 const LIST: &str = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json";
 
@@ -51,7 +49,7 @@ pub async fn ready(folder: &Path) -> Result<String> {
 }
 
 async fn get(home: &Path, platform: &str) -> Result<()> {
-    let http = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(20)).read_timeout(std::time::Duration::from_secs(60)).build()?;
+    let http = crate::download::client()?;
     let list: Value = http.get(LIST).send().await?.error_for_status()?.json().await?;
     let url = address(&list, platform).context("Google has no browser for this system")?;
     // Everything is made beside its place and moved there at the end, so a download that stopped is never used.
@@ -59,13 +57,7 @@ async fn get(home: &Path, platform: &str) -> Result<()> {
     let _ = tokio::fs::remove_dir_all(&new).await;
     tokio::fs::create_dir_all(&new).await?;
     let packed = new.join("browser.zip");
-    let mut file = tokio::fs::File::create(&packed).await?;
-    let mut parts = http.get(&url).send().await?.error_for_status()?.bytes_stream();
-    while let Some(b) = parts.next().await {
-        file.write_all(&b?).await?;
-    }
-    file.flush().await?;
-    drop(file);
+    crate::download::save(&http, &url, &packed, "the browser").await?;
     let to = new.clone();
     tokio::task::spawn_blocking(move || -> Result<()> {
         zip::ZipArchive::new(std::fs::File::open(&packed)?)?.extract(&to)?;

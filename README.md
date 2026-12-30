@@ -11,17 +11,19 @@ A scene is an ordinary HTML page, so anything a browser can draw can become a vi
 
 ## Install it
 
-Download the file for your computer from the releases page of this project and open it. ffmpeg comes with it.
+Download the file for your computer from the releases page of this project and open it.
 
 | Computer | File |
 |---|---|
 | Windows 10 and 11 | `EngineX-<version>-windows.exe` |
-| Mac, from macOS 11 | `EngineX-<version>-macos.pkg` |
+| Mac, from macOS 12 | `EngineX-<version>-macos.pkg` |
 | Ubuntu, Debian and Mint | `EngineX-<version>-linux-x64.deb` or `-arm64.deb` |
 | Fedora and openSUSE | `EngineX-<version>-linux-x64.rpm` or `-arm64.rpm` |
 | Other Linux systems | `EngineX-<version>-linux-x64.tar.gz` or `-arm64.tar.gz` |
 
 EngineX draws with Microsoft Edge or Google Chrome. On a computer that has neither, it gets a small browser from Google the first time, which is a download of about 100 MB.
+
+It makes the video files with [ffmpeg](https://ffmpeg.org). When your computer has no suitable ffmpeg, EngineX gets one from a publisher of ffmpeg the first time, and keeps it. [About ffmpeg](docs/FFMPEG.md) says from whom and under which licence.
 
 ## Make a video
 
@@ -81,21 +83,33 @@ A server runs its pages in the browser on your computer, just as a website does.
 
 ## Build it
 
-You need [Rust](https://rustup.rs) 1.90 or newer, and ffmpeg with x264 on your computer.
+You need [Rust](https://rustup.rs) 1.90 or newer, and Python 3 for the installers.
 
 ```
 cargo test
 cargo run --release -- render example/video.json
 ```
 
-`packaging/windows.sh`, `packaging/macos.sh` and `packaging/linux.sh` make the installers on their own systems. With `SERVER=https://video.example` in front, the installed EngineX connects to that server when it is opened.
+### Make the installers
+
+Each installer is made on its own kind of computer, with one command. The finished files are put into `dist/`, and nothing is uploaded.
+
+| On | Run | You get |
+|---|---|---|
+| Windows | `build.cmd` | one `.exe` |
+| Mac | `./build.sh` | one `.pkg` for Apple and Intel chips |
+| Linux | `./build.sh` | `.deb`, `.rpm` and `.tar.gz` for the chip of that computer |
+
+The command first says what is missing on the computer. It then runs the tests, makes the installer, and makes the example video with the packed program. With `--server https://video.example`, the installed EngineX connects to that server when it is opened.
 
 | Setting | What it is |
 |---|---|
 | `ENGINEX_DIR` | where the connection and the finished scenes are kept |
 | `ENGINEX_BROWSER` | the path of the browser, or `download` for the small one from Google |
-| `ENGINEX_FFMPEG` | the path of ffmpeg |
+| `ENGINEX_FFMPEG` | the path of ffmpeg, or `download` for the one that EngineX gets by itself |
 
 ## Licence
 
-EngineX is free software under the [Apache License 2.0](LICENSE). The installers also have a copy of ffmpeg, which is a separate program under the GNU General Public License, version 3 or later. It is not in this repository. The `licences` folder of every installation has the words of all licences and says where the sources are.
+EngineX is free software under the [Apache License 2.0](LICENSE). The `licences` folder of every installation has the licences of all libraries in it, and says where their sources are.
+
+EngineX uses ffmpeg, which is a separate program under the GNU General Public License. No copy of it is in this repository or in the installers, and [About ffmpeg](docs/FFMPEG.md) explains why. EngineX is not connected with the FFmpeg project, and FFmpeg is a trademark of Fabrice Bellard.
