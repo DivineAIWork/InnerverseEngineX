@@ -72,7 +72,7 @@ The same `t` must always give the same picture, so a page does not use the clock
 
 ## Connect it to an app
 
-Open EngineX. Its window shows six numbers. Type them in the app that should use your computer, and from then on the app's videos are processed there. EngineX remembers the app, so you do this once. `enginex disconnect` forgets it.
+Open EngineX. Press Connect in the app that should use your computer, and choose Allow in the window of EngineX. You can also type the six numbers from that window in the app. From then on the app's videos are processed there. EngineX remembers the app, so you do this once. `enginex disconnect` forgets it.
 
 The window also shows the scenes that are being processed, and closing it ends EngineX. On a computer without a screen, run `enginex` in a terminal, and it says the same in words.
 

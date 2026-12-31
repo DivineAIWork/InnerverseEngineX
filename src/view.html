@@ -41,6 +41,10 @@
   .code span { width: 44px; height: 58px; display: grid; place-items: center; border-radius: 12px; background: var(--lift); border: 1px solid var(--line); font-size: 30px; font-weight: 650; }
   .code span.half { margin-right: 10px; }
   .code.long span { width: 36px; height: 48px; font-size: 22px; }
+  #ask { display: flex; gap: 10px; margin-top: 18px; }
+  #ask button { min-width: 110px; padding: 10px 18px; background: var(--lift); border: 1px solid var(--line); color: var(--text); }
+  #ask #yes { background: #c8481a; border-color: transparent; color: #fff; } #ask #yes:disabled { opacity: .5; cursor: default; }
+  #words { overflow-wrap: anywhere; }
   button { margin-top: 16px; padding: 7px 14px; border: 0; border-radius: 9px; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
   button:hover { background: var(--lift); } button:focus-visible { outline: 2px solid var(--accent); }
   .bar { height: 5px; border-radius: 9px; background: var(--line); overflow: hidden; }
@@ -70,6 +74,7 @@
   <div class="bar" id="load"><i></i></div>
   <div class="code" id="code" role="text" hidden></div>
   <button id="copy" type="button" hidden>Copy the numbers</button>
+  <div id="ask" hidden><button id="no" type="button">Not now</button><button id="yes" type="button">Allow</button></div>
   <ul id="jobs" hidden></ul>
 </main>
 <footer id="parts"></footer>
@@ -81,15 +86,15 @@
     for (const [k, v] of Object.entries({ class: 'hole', x, y, width: 10, height: 7, rx: 2 })) hole.setAttribute(k, v);
     $('film').append(hole);
   }
-  let code = '', back;
+  let code = '', back, asked = 0;
   const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   function show(v) {
-    const working = v.jobs.some(j => j.state === 'working'), pairing = v.state === 'pairing', on = v.state === 'connected';
+    const working = v.jobs.some(j => j.state === 'working'), pairing = v.state === 'pairing', on = v.state === 'connected', asking = pairing && v.asking;
     document.body.dataset.look = on ? (v.offline ? 'starting' : working ? 'working' : 'ready') : v.state;
     set('title', on ? (v.offline ? 'EngineX is waiting for the internet' : working ? 'Your video is being processed' : 'Ready for your next video')
-      : pairing ? 'Connect this computer' : v.state === 'failed' ? 'EngineX could not go on' : 'EngineX is starting');
-    set('words', v.state === 'failed' || (pairing && v.words) || v.state === 'starting' ? v.words || 'This takes a moment.'
-      : pairing ? (/\D/.test(v.code) ? 'Check that the page in your browser shows the same code.' : 'Type these numbers in the app that should use this computer.')
+      : asking ? 'Connect this computer?' : pairing ? 'Connect this computer' : v.state === 'failed' ? 'EngineX could not go on' : 'EngineX is starting');
+    set('words', asking ? `${asking.site} wants to process videos on this computer.` : v.state === 'failed' || (pairing && v.words) || v.state === 'starting' ? v.words || 'This takes a moment.'
+      : pairing ? (/\D/.test(v.code) ? 'Check that the page in your browser shows the same code.' : 'Press Connect in the app that should use this computer, or type these numbers there.')
       : v.offline ? 'The connection comes back by itself. You can leave this window open.' : 'Leave this window open while your videos are processed.');
     $('load').hidden = v.state !== 'starting';
     $('load').classList.toggle('open', v.percent == null);
@@ -101,8 +106,15 @@
       $('code').setAttribute('aria-label', [...code].join(' '));
       set('copy', 'Copy the numbers');
     }
-    $('code').hidden = !pairing || !code;
+    $('code').hidden = !pairing || !code || !!asking;
     $('copy').hidden = $('code').hidden || /\D/.test(code);
+    $('ask').hidden = !asking;
+    if (asking && asking.id !== asked) {
+      asked = asking.id;
+      // A press that was meant for something else must not allow it.
+      $('yes').disabled = true;
+      setTimeout(() => $('yes').disabled = false, 1000);
+    }
     $('jobs').hidden = !on || !v.jobs.length;
     // What is being made now comes first, and then the newest of the rest.
     const jobs = [...v.jobs.filter(j => j.state === 'working'), ...v.jobs.filter(j => j.state !== 'working').reverse()];
@@ -121,6 +133,7 @@
     try { await navigator.clipboard.writeText(code); set('copy', 'The numbers are copied'); } catch { set('copy', 'They could not be copied'); }
     clearTimeout(back); back = setTimeout(() => set('copy', 'Copy the numbers'), 2500);
   };
+  for (const id of ['yes', 'no']) $(id).onclick = () => fetch('answer', { method: 'POST', body: `${asked} ${id}` });
   addEventListener('contextmenu', e => e.preventDefault());
   const news = new EventSource('news');
   news.onmessage = e => show(JSON.parse(e.data));

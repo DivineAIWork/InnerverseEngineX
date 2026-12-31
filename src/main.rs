@@ -289,14 +289,14 @@ async fn start(list: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// Shows numbers until an app has them, and connects this computer to the server of that app.
+/// Waits until an app is allowed in the window or has the numbers, and connects this computer to the server of that app.
 async fn meet(now: &door::Shared, folder: &std::path::Path, specs: &Value) -> Server {
     let mut why = "";
     loop {
         let mut asked = door::pairing(now);
         view::note(why);
         let Some(door::Asked { site, answer }) = asked.recv().await else { continue };
-        view::note("The numbers are right. EngineX is connecting to the app.");
+        view::note("EngineX is connecting to the app.");
         let started = async {
             let about = about(&site).await?;
             let server = Server::new(&about.site, &about.api, folder, specs.clone())?;
@@ -307,7 +307,7 @@ async fn meet(now: &door::Shared, folder: &std::path::Path, specs: &Value) -> Se
             Ok(x) => x,
             Err(e) => {
                 println!("The app could not be connected: {e:#}.");
-                why = "The app could not be reached. Check your internet connection and type the new numbers.";
+                why = "The app could not be reached. Check your internet connection and connect it again.";
                 let _ = answer.send(Err("EngineX could not reach the server of this app. Check your internet connection and try it again.".into()));
                 continue;
             }
@@ -328,7 +328,7 @@ async fn meet(now: &door::Shared, folder: &std::path::Path, specs: &Value) -> Se
                 _ => tokio::time::sleep(Duration::from_secs(1)).await,
             }
         }
-        why = "The app did not finish connecting. Type the new numbers to try it again.";
+        why = "The app did not finish connecting. Connect it again there.";
         println!("{why}");
     }
 }
